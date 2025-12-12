@@ -1,0 +1,1004 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import Image from "next/image";
+import { useSearchParams } from "next/navigation";
+import { ArrowLeft, Upload, X, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { productsApi } from "@/lib/api/products";
+import type { CreateProductRequest } from "@/lib/types/product";
+import { toApiSection } from "@/lib/utils/product-helpers";
+import { validateProductImage } from "@/lib/utils/image-validation";
+
+type ProductSection = "cafe" | "flowers" | "books";
+const MAX_IMAGE_COUNT = 10;
+
+export default function NewProductPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const sectionParam = searchParams.get("section") as ProductSection;
+
+  const [selectedSection, setSelectedSection] = useState<ProductSection>(sectionParam || "cafe");
+  const [saving, setSaving] = useState(false);
+
+  // Form state - Base fields
+  const [sku, setSku] = useState("");
+  const [price, setPrice] = useState("");
+  const [compareAtPrice, setCompareAtPrice] = useState("");
+  const [costPrice, setCostPrice] = useState("");
+  const [stockQuantity, setStockQuantity] = useState("");
+  const [trackQuantity, setTrackQuantity] = useState(true);
+  const [continueSellingOutOfStock, setContinueSellingOutOfStock] = useState(false);
+  const [tags, setTags] = useState("");
+  const [collections, setCollections] = useState("");
+  const [status, setStatus] = useState<"ACTIVE" | "DRAFT">("ACTIVE");
+
+  // Cafe-specific fields
+  const [cafeName, setCafeName] = useState("");
+  const [cafeDescription, setCafeDescription] = useState("");
+  const [cafeCategory, setCafeCategory] = useState("");
+  const [cafeOrigin, setCafeOrigin] = useState("");
+  const [cafeRoastLevel, setCafeRoastLevel] = useState("");
+  const [cafeCaffeineContent, setCafeCaffeineContent] = useState("");
+  const [cafeSize, setCafeSize] = useState("");
+  const [cafeTemperature, setCafeTemperature] = useState("");
+  const [cafeAllergens, setCafeAllergens] = useState("");
+  const [cafeCalories, setCafeCalories] = useState("");
+
+  // Flowers-specific fields
+  const [flowersName, setFlowersName] = useState("");
+  const [flowersDescription, setFlowersDescription] = useState("");
+  const [flowersArrangementType, setFlowersArrangementType] = useState("");
+  const [flowersOccasion, setFlowersOccasion] = useState("");
+  const [flowersColors, setFlowersColors] = useState("");
+  const [flowersFlowerTypes, setFlowersFlowerTypes] = useState("");
+  const [flowersSize, setFlowersSize] = useState("");
+  const [flowersSeasonality, setFlowersSeasonality] = useState("");
+  const [flowersCareInstructions, setFlowersCareInstructions] = useState("");
+  const [flowersVaseIncluded, setFlowersVaseIncluded] = useState(false);
+
+  // Books-specific fields
+  const [booksTitle, setBooksTitle] = useState("");
+  const [booksDescription, setBooksDescription] = useState("");
+  const [booksAuthor, setBooksAuthor] = useState("");
+  const [booksIsbn, setBooksIsbn] = useState("");
+  const [booksPublisher, setBooksPublisher] = useState("");
+  const [booksPublishDate, setBooksPublishDate] = useState("");
+  const [booksLanguage, setBooksLanguage] = useState("English");
+  const [booksPageCount, setBooksPageCount] = useState("");
+  const [booksFormat, setBooksFormat] = useState("Paperback");
+  const [booksGenre, setBooksGenre] = useState("");
+  const [booksCondition, setBooksCondition] = useState("New");
+  const [booksEdition, setBooksEdition] = useState("");
+  const [booksDimensions, setBooksDimensions] = useState("");
+  const [booksWeight, setBooksWeight] = useState("");
+
+  // Image upload
+  const [images, setImages] = useState<File[]>([]);
+  const [imagePreviews, setImagePreviews] = useState<string[]>([]);
+  const [imageError, setImageError] = useState<string | null>(null);
+
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (sectionParam) {
+      setSelectedSection(sectionParam);
+    }
+  }, [sectionParam]);
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    const availableSlots = MAX_IMAGE_COUNT - images.length;
+    if (availableSlots <= 0) {
+      setImageError("Maximum 10 images allowed per product.");
+      return;
+    }
+
+    const filesToProcess = files.slice(0, availableSlots);
+    const validationResults = await Promise.all(
+      filesToProcess.map(async (file) => {
+        const validation = await validateProductImage(file);
+        return { file, validation };
+      })
+    );
+
+    const validFiles = validationResults.filter((item) => item.validation.valid).map((item) => item.file);
+    const invalidMessages = validationResults
+      .filter((item) => !item.validation.valid && item.validation.error)
+      .map((item) => `${item.file.name}: ${item.validation.error}`);
+
+    if (invalidMessages.length > 0) {
+      setImageError(invalidMessages.join(" "));
+    } else {
+      setImageError(null);
+    }
+
+    if (validFiles.length === 0) return;
+
+    setImages((prev) => [...prev, ...validFiles]);
+
+    validFiles.forEach((file) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setImagePreviews((prev) => [...prev, reader.result as string]);
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const removeImage = (index: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== index));
+    setImagePreviews((prev) => prev.filter((_, i) => i !== index));
+    setImageError(null);
+  };
+
+  const validate = () => {
+    const newErrors: Record<string, string> = {};
+
+    // Base validation
+    if (!sku.trim()) newErrors.sku = "SKU is required";
+    if (!price.trim()) newErrors.price = "Price is required";
+    else if (isNaN(parseFloat(price)) || parseFloat(price) < 0.01) {
+      newErrors.price = "Price must be at least 0.01";
+    }
+    if (trackQuantity && !stockQuantity.trim()) {
+      newErrors.stockQuantity = "Stock quantity is required when tracking inventory";
+    }
+
+    // Section-specific validation
+    if (selectedSection === "cafe") {
+      if (!cafeName.trim()) newErrors.cafeName = "Name is required";
+      if (!cafeCategory.trim()) newErrors.cafeCategory = "Category is required";
+    } else if (selectedSection === "flowers") {
+      if (!flowersName.trim()) newErrors.flowersName = "Name is required";
+      if (!flowersArrangementType.trim()) newErrors.flowersArrangementType = "Arrangement type is required";
+    } else if (selectedSection === "books") {
+      if (!booksTitle.trim()) newErrors.booksTitle = "Title is required";
+      if (!booksAuthor.trim()) newErrors.booksAuthor = "Author is required";
+      if (!booksFormat.trim()) newErrors.booksFormat = "Format is required";
+      if (!booksGenre.trim()) newErrors.booksGenre = "At least one genre is required";
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleSave = async () => {
+    if (!validate()) {
+      alert("Please fill in all required fields");
+      return;
+    }
+
+    try {
+      setSaving(true);
+
+      // Build base product data
+      const baseData = {
+        sku,
+        section: toApiSection(selectedSection),
+        price: parseFloat(price),
+        compareAtPrice: compareAtPrice ? parseFloat(compareAtPrice) : undefined,
+        costPrice: costPrice ? parseFloat(costPrice) : undefined,
+        stockQuantity: trackQuantity ? parseInt(stockQuantity) : 0,
+        trackQuantity,
+        continueSellingOutOfStock,
+        status,
+        tags: tags ? tags.split(",").map((t) => t.trim()).filter(Boolean) : [],
+        collections: collections ? collections.split(",").map((c) => c.trim()).filter(Boolean) : [],
+      };
+
+      let productData: CreateProductRequest;
+
+      // Build section-specific data
+      if (selectedSection === "cafe") {
+        productData = {
+          ...baseData,
+          section: "CAFE",
+          cafeAttributes: {
+            name: cafeName,
+            description: cafeDescription || undefined,
+            category: cafeCategory,
+            origin: cafeOrigin || undefined,
+            roastLevel: cafeRoastLevel || undefined,
+            caffeineContent: cafeCaffeineContent || undefined,
+            size: cafeSize || undefined,
+            temperature: cafeTemperature || undefined,
+            allergens: cafeAllergens ? cafeAllergens.split(",").map((a) => a.trim()).filter(Boolean) : [],
+            calories: cafeCalories ? parseInt(cafeCalories) : undefined,
+          },
+        };
+      } else if (selectedSection === "flowers") {
+        productData = {
+          ...baseData,
+          section: "FLOWERS",
+          flowersAttributes: {
+            name: flowersName,
+            description: flowersDescription || undefined,
+            arrangementType: flowersArrangementType,
+            occasion: flowersOccasion || undefined,
+            colors: flowersColors ? flowersColors.split(",").map((c) => c.trim()).filter(Boolean) : [],
+            flowerTypes: flowersFlowerTypes ? flowersFlowerTypes.split(",").map((f) => f.trim()).filter(Boolean) : [],
+            size: flowersSize || undefined,
+            seasonality: flowersSeasonality || undefined,
+            careInstructions: flowersCareInstructions || undefined,
+            vaseIncluded: flowersVaseIncluded,
+          },
+        };
+      } else {
+        // books
+        productData = {
+          ...baseData,
+          section: "BOOKS",
+          booksAttributes: {
+            title: booksTitle,
+            description: booksDescription || undefined,
+            author: booksAuthor,
+            isbn: booksIsbn || undefined,
+            publisher: booksPublisher || undefined,
+            publishDate: booksPublishDate || undefined,
+            language: booksLanguage || "English",
+            pageCount: booksPageCount ? parseInt(booksPageCount) : undefined,
+            format: booksFormat,
+            genre: booksGenre ? booksGenre.split(",").map((g) => g.trim()).filter(Boolean) : [],
+            condition: booksCondition || "New",
+            edition: booksEdition || undefined,
+            dimensions: booksDimensions || undefined,
+            weight: booksWeight ? parseInt(booksWeight) : undefined,
+          },
+        };
+      }
+
+      // Create product
+      const response = await productsApi.createProduct(productData);
+
+      if (response.success && response.data) {
+        const createdProduct = response.data.product;
+
+        // Upload images if any
+        if (images.length > 0) {
+          try {
+            await productsApi.uploadImages(createdProduct.id, images);
+          } catch (imgErr: any) {
+            console.error("Image upload failed:", imgErr);
+            const message = imgErr?.message || "Product created but some images failed to upload.";
+            alert(message);
+          }
+        }
+
+        alert("Product created successfully!");
+        router.push(`/products/${createdProduct.id}`);
+      } else {
+        throw new Error(response.error?.message || "Failed to create product");
+      }
+    } catch (err: any) {
+      console.error("Error creating product:", err);
+      alert("Failed to create product: " + (err.message || "Unknown error"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDiscard = () => {
+    const hasData =
+      sku ||
+      price ||
+      cafeName ||
+      flowersName ||
+      booksTitle ||
+      images.length > 0 ||
+      tags ||
+      collections;
+
+    if (hasData) {
+      if (confirm("Are you sure you want to discard this product? All unsaved changes will be lost.")) {
+        router.push("/products");
+      }
+    } else {
+      router.push("/products");
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* Top Action Bar */}
+      <div className="bg-[#1a1a1a] border-b border-gray-800">
+        <div className="flex items-center justify-between px-4 py-3">
+          <div className="flex items-center gap-3">
+            <Link href="/products">
+              <button className="p-1.5 hover:bg-[#303030] rounded transition-colors">
+                <ArrowLeft className="w-5 h-5 text-gray-300" />
+              </button>
+            </Link>
+            <span className="text-white font-medium">
+              Create {selectedSection === "cafe" ? "Cafe Item" : selectedSection === "flowers" ? "Flowers" : "Book"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={handleDiscard}
+              disabled={saving}
+              className="bg-transparent border-gray-600 text-gray-300 hover:bg-[#303030]"
+            >
+              Discard
+            </Button>
+            <Button onClick={handleSave} disabled={saving} className="bg-blue-600 hover:bg-blue-700 text-white">
+              {saving ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                  Creating...
+                </>
+              ) : (
+                "Create Product"
+              )}
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="max-w-7xl mx-auto p-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left Column - 2/3 */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Section Selector */}
+            <div className="bg-white rounded-lg border border-gray-200 p-6">
+              <h2 className="text-base font-semibold text-gray-900 mb-4">Product Category</h2>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setSelectedSection("cafe")}
+                  className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-colors ${
+                    selectedSection === "cafe"
+                      ? "bg-blue-600 text-white"
+                      : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                  }`}
+                >
+                  Cafe
+                </button>
+                <button
+                  onClick={() => setSelectedSection("flowers")}
+                  className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-colors ${
+                    selectedSection === "flowers"
+                      ? "bg-blue-600 text-white"
+                      : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                  }`}
+                >
+                  Flowers
+                </button>
+                <button
+                  onClick={() => setSelectedSection("books")}
+                  className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-colors ${
+                    selectedSection === "books"
+                      ? "bg-blue-600 text-white"
+                      : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                  }`}
+                >
+                  Books
+                </button>
+              </div>
+            </div>
+
+            {/* Basic Information */}
+            <div className="bg-white rounded-lg border border-gray-200 p-6">
+              <h2 className="text-base font-semibold text-gray-900 mb-4">Basic Information</h2>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    {selectedSection === "books" ? "Book Title" : "Product Name"}{" "}
+                    <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={
+                      selectedSection === "cafe"
+                        ? cafeName
+                        : selectedSection === "flowers"
+                        ? flowersName
+                        : booksTitle
+                    }
+                    onChange={(e) => {
+                      if (selectedSection === "cafe") {
+                        setCafeName(e.target.value);
+                        if (errors.cafeName) setErrors((prev) => ({ ...prev, cafeName: "" }));
+                      } else if (selectedSection === "flowers") {
+                        setFlowersName(e.target.value);
+                        if (errors.flowersName) setErrors((prev) => ({ ...prev, flowersName: "" }));
+                      } else {
+                        setBooksTitle(e.target.value);
+                        if (errors.booksTitle) setErrors((prev) => ({ ...prev, booksTitle: "" }));
+                      }
+                    }}
+                    placeholder={
+                      selectedSection === "books"
+                        ? "e.g., The Great Gatsby"
+                        : selectedSection === "cafe"
+                        ? "e.g., Cappuccino"
+                        : "e.g., Rose Bouquet"
+                    }
+                    className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                      errors.cafeName || errors.flowersName || errors.booksTitle
+                        ? "border-red-500"
+                        : "border-gray-300"
+                    }`}
+                  />
+                  {(errors.cafeName || errors.flowersName || errors.booksTitle) && (
+                    <p className="text-xs text-red-500 mt-1">
+                      {errors.cafeName || errors.flowersName || errors.booksTitle}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                  <textarea
+                    value={
+                      selectedSection === "cafe"
+                        ? cafeDescription
+                        : selectedSection === "flowers"
+                        ? flowersDescription
+                        : booksDescription
+                    }
+                    onChange={(e) => {
+                      if (selectedSection === "cafe") setCafeDescription(e.target.value);
+                      else if (selectedSection === "flowers") setFlowersDescription(e.target.value);
+                      else setBooksDescription(e.target.value);
+                    }}
+                    placeholder="Describe this product"
+                    rows={4}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Section-Specific Fields - CAFE */}
+            {selectedSection === "cafe" && (
+              <div className="bg-white rounded-lg border border-gray-200 p-6">
+                <h2 className="text-base font-semibold text-gray-900 mb-4">Cafe Item Details</h2>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Category <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={cafeCategory}
+                      onChange={(e) => {
+                        setCafeCategory(e.target.value);
+                        if (errors.cafeCategory) setErrors((prev) => ({ ...prev, cafeCategory: "" }));
+                      }}
+                      placeholder="e.g., Coffee, Tea, Pastries"
+                      className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        errors.cafeCategory ? "border-red-500" : "border-gray-300"
+                      }`}
+                    />
+                    {errors.cafeCategory && <p className="text-xs text-red-500 mt-1">{errors.cafeCategory}</p>}
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Caffeine Content</label>
+                    <input
+                      type="text"
+                      value={cafeCaffeineContent}
+                      onChange={(e) => setCafeCaffeineContent(e.target.value)}
+                      placeholder="e.g., High, Medium, Low, None"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Origin</label>
+                    <input
+                      type="text"
+                      value={cafeOrigin}
+                      onChange={(e) => setCafeOrigin(e.target.value)}
+                      placeholder="e.g., Colombia, Ethiopia"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Roast Level</label>
+                    <input
+                      type="text"
+                      value={cafeRoastLevel}
+                      onChange={(e) => setCafeRoastLevel(e.target.value)}
+                      placeholder="e.g., Light, Medium, Dark"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Size</label>
+                    <input
+                      type="text"
+                      value={cafeSize}
+                      onChange={(e) => setCafeSize(e.target.value)}
+                      placeholder="e.g., Small, Medium, Large, 250g"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Temperature</label>
+                    <input
+                      type="text"
+                      value={cafeTemperature}
+                      onChange={(e) => setCafeTemperature(e.target.value)}
+                      placeholder="e.g., Hot, Iced, Cold Brew"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Allergens (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={cafeAllergens}
+                      onChange={(e) => setCafeAllergens(e.target.value)}
+                      placeholder="e.g., Dairy, Nuts, Gluten"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Calories</label>
+                    <input
+                      type="number"
+                      value={cafeCalories}
+                      onChange={(e) => setCafeCalories(e.target.value)}
+                      placeholder="e.g., 120"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Section-Specific Fields - FLOWERS */}
+            {selectedSection === "flowers" && (
+              <div className="bg-white rounded-lg border border-gray-200 p-6">
+                <h2 className="text-base font-semibold text-gray-900 mb-4">Flower Details</h2>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Arrangement Type <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={flowersArrangementType}
+                      onChange={(e) => {
+                        setFlowersArrangementType(e.target.value);
+                        if (errors.flowersArrangementType)
+                          setErrors((prev) => ({ ...prev, flowersArrangementType: "" }));
+                      }}
+                      placeholder="e.g., Bouquet, Vase, Basket"
+                      className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        errors.flowersArrangementType ? "border-red-500" : "border-gray-300"
+                      }`}
+                    />
+                    {errors.flowersArrangementType && (
+                      <p className="text-xs text-red-500 mt-1">{errors.flowersArrangementType}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Occasion</label>
+                    <input
+                      type="text"
+                      value={flowersOccasion}
+                      onChange={(e) => setFlowersOccasion(e.target.value)}
+                      placeholder="e.g., Birthday, Wedding, Sympathy"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Colors (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={flowersColors}
+                      onChange={(e) => setFlowersColors(e.target.value)}
+                      placeholder="e.g., Red, White, Pink"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Flower Types (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={flowersFlowerTypes}
+                      onChange={(e) => setFlowersFlowerTypes(e.target.value)}
+                      placeholder="e.g., Roses, Tulips, Lilies"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Size</label>
+                    <input
+                      type="text"
+                      value={flowersSize}
+                      onChange={(e) => setFlowersSize(e.target.value)}
+                      placeholder="e.g., Small, Medium, Large"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Seasonality</label>
+                    <input
+                      type="text"
+                      value={flowersSeasonality}
+                      onChange={(e) => setFlowersSeasonality(e.target.value)}
+                      placeholder="e.g., Spring, Summer, Year-round"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Care Instructions</label>
+                    <textarea
+                      value={flowersCareInstructions}
+                      onChange={(e) => setFlowersCareInstructions(e.target.value)}
+                      placeholder="Provide care instructions for the flowers"
+                      rows={3}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="flex items-center text-sm">
+                      <input
+                        type="checkbox"
+                        checked={flowersVaseIncluded}
+                        onChange={(e) => setFlowersVaseIncluded(e.target.checked)}
+                        className="mr-2"
+                      />
+                      Vase Included
+                    </label>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Section-Specific Fields - BOOKS */}
+            {selectedSection === "books" && (
+              <div className="bg-white rounded-lg border border-gray-200 p-6">
+                <h2 className="text-base font-semibold text-gray-900 mb-4">Book Details</h2>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Author <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={booksAuthor}
+                      onChange={(e) => {
+                        setBooksAuthor(e.target.value);
+                        if (errors.booksAuthor) setErrors((prev) => ({ ...prev, booksAuthor: "" }));
+                      }}
+                      placeholder="e.g., F. Scott Fitzgerald"
+                      className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        errors.booksAuthor ? "border-red-500" : "border-gray-300"
+                      }`}
+                    />
+                    {errors.booksAuthor && <p className="text-xs text-red-500 mt-1">{errors.booksAuthor}</p>}
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">ISBN</label>
+                    <input
+                      type="text"
+                      value={booksIsbn}
+                      onChange={(e) => setBooksIsbn(e.target.value)}
+                      placeholder="978-3-16-148410-0"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Publisher</label>
+                    <input
+                      type="text"
+                      value={booksPublisher}
+                      onChange={(e) => setBooksPublisher(e.target.value)}
+                      placeholder="e.g., Penguin Books"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Language</label>
+                    <input
+                      type="text"
+                      value={booksLanguage}
+                      onChange={(e) => setBooksLanguage(e.target.value)}
+                      placeholder="e.g., English"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Page Count</label>
+                    <input
+                      type="number"
+                      value={booksPageCount}
+                      onChange={(e) => setBooksPageCount(e.target.value)}
+                      placeholder="e.g., 320"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Format <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={booksFormat}
+                      onChange={(e) => {
+                        setBooksFormat(e.target.value);
+                        if (errors.booksFormat) setErrors((prev) => ({ ...prev, booksFormat: "" }));
+                      }}
+                      placeholder="e.g., Hardcover, Paperback, eBook"
+                      className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        errors.booksFormat ? "border-red-500" : "border-gray-300"
+                      }`}
+                    />
+                    {errors.booksFormat && <p className="text-xs text-red-500 mt-1">{errors.booksFormat}</p>}
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Condition</label>
+                    <input
+                      type="text"
+                      value={booksCondition}
+                      onChange={(e) => setBooksCondition(e.target.value)}
+                      placeholder="e.g., New, Like New, Good"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Edition</label>
+                    <input
+                      type="text"
+                      value={booksEdition}
+                      onChange={(e) => setBooksEdition(e.target.value)}
+                      placeholder="e.g., 1st Edition, Revised"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Genres (comma-separated) <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={booksGenre}
+                      onChange={(e) => {
+                        setBooksGenre(e.target.value);
+                        if (errors.booksGenre) setErrors((prev) => ({ ...prev, booksGenre: "" }));
+                      }}
+                      placeholder="e.g., Fiction, Mystery, Thriller"
+                      className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        errors.booksGenre ? "border-red-500" : "border-gray-300"
+                      }`}
+                    />
+                    {errors.booksGenre && <p className="text-xs text-red-500 mt-1">{errors.booksGenre}</p>}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Media */}
+            <div className="bg-white rounded-lg border border-gray-200 p-6">
+              <h2 className="text-base font-semibold text-gray-900 mb-4">Media</h2>
+              <div className="space-y-4">
+                {/* Image Previews */}
+                {imagePreviews.length > 0 && (
+                  <div className="grid grid-cols-4 gap-4">
+                    {imagePreviews.map((preview, index) => (
+                      <div key={index} className="relative group">
+                        <Image
+                          src={preview}
+                          alt={`Preview ${index + 1}`}
+                          width={200}
+                          height={128}
+                          className="w-full h-32 object-cover rounded-lg border border-gray-200"
+                          unoptimized
+                        />
+                        <button
+                          onClick={() => removeImage(index)}
+                          className="absolute top-2 right-2 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Upload Area */}
+                <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-blue-500 transition-colors">
+                  <input
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp"
+                    multiple
+                    onChange={handleImageUpload}
+                    className="hidden"
+                    id="image-upload"
+                  />
+                  <label htmlFor="image-upload" className="cursor-pointer">
+                    <Upload className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                    <p className="text-sm text-gray-600 mb-1">
+                      <span className="text-blue-600 font-medium">Click to upload</span> or drag and drop
+                    </p>
+                    <p className="text-xs text-gray-500">PNG, JPG, WebP up to 5MB (max 10 images)</p>
+                  </label>
+                </div>
+                {imageError && <p className="text-sm text-red-600">{imageError}</p>}
+              </div>
+            </div>
+
+            {/* Pricing */}
+            <div className="bg-white rounded-lg border border-gray-200 p-6">
+              <h2 className="text-base font-semibold text-gray-900 mb-4">Pricing</h2>
+              <div className="grid grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Price <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={price}
+                    onChange={(e) => {
+                      setPrice(e.target.value);
+                      if (errors.price) setErrors((prev) => ({ ...prev, price: "" }));
+                    }}
+                    placeholder="0.00"
+                    className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                      errors.price ? "border-red-500" : "border-gray-300"
+                    }`}
+                  />
+                  {errors.price && <p className="text-xs text-red-500 mt-1">{errors.price}</p>}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Compare at price</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={compareAtPrice}
+                    onChange={(e) => setCompareAtPrice(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Cost per item</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={costPrice}
+                    onChange={(e) => setCostPrice(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Inventory */}
+            <div className="bg-white rounded-lg border border-gray-200 p-6">
+              <h2 className="text-base font-semibold text-gray-900 mb-4">Inventory</h2>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    SKU <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={sku}
+                    onChange={(e) => {
+                      setSku(e.target.value);
+                      if (errors.sku) setErrors((prev) => ({ ...prev, sku: "" }));
+                    }}
+                    placeholder="e.g., CAF-ESP-001"
+                    className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                      errors.sku ? "border-red-500" : "border-gray-300"
+                    }`}
+                  />
+                  {errors.sku && <p className="text-xs text-red-500 mt-1">{errors.sku}</p>}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="track-quantity"
+                    checked={trackQuantity}
+                    onChange={(e) => setTrackQuantity(e.target.checked)}
+                    className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                  />
+                  <label htmlFor="track-quantity" className="text-sm text-gray-700">
+                    Track quantity
+                  </label>
+                </div>
+
+                {trackQuantity && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Quantity <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      value={stockQuantity}
+                      onChange={(e) => {
+                        setStockQuantity(e.target.value);
+                        if (errors.stockQuantity) setErrors((prev) => ({ ...prev, stockQuantity: "" }));
+                      }}
+                      placeholder="0"
+                      className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        errors.stockQuantity ? "border-red-500" : "border-gray-300"
+                      }`}
+                    />
+                    {errors.stockQuantity && <p className="text-xs text-red-500 mt-1">{errors.stockQuantity}</p>}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="continue-selling"
+                    checked={continueSellingOutOfStock}
+                    onChange={(e) => setContinueSellingOutOfStock(e.target.checked)}
+                    className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                  />
+                  <label htmlFor="continue-selling" className="text-sm text-gray-700">
+                    Continue selling when out of stock
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column - 1/3 */}
+          <div className="space-y-6">
+            {/* Status */}
+            <div className="bg-white rounded-lg border border-gray-200 p-6">
+              <h2 className="text-base font-semibold text-gray-900 mb-4">Status</h2>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as "ACTIVE" | "DRAFT")}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="ACTIVE">Active</option>
+                <option value="DRAFT">Draft</option>
+              </select>
+            </div>
+
+            {/* Organization */}
+            <div className="bg-white rounded-lg border border-gray-200 p-6">
+              <h2 className="text-base font-semibold text-gray-900 mb-4">Organization</h2>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Tags (comma-separated)</label>
+                  <input
+                    type="text"
+                    value={tags}
+                    onChange={(e) => setTags(e.target.value)}
+                    placeholder="e.g., featured, new, bestseller"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Collections (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    value={collections}
+                    onChange={(e) => setCollections(e.target.value)}
+                    placeholder="e.g., summer, sale"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

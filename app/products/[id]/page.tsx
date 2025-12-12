@@ -1,0 +1,906 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { useParams, useRouter } from "next/navigation";
+import { ArrowLeft, MoreHorizontal, ChevronDown, Loader2, Upload, X, Save } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { productsApi } from "@/lib/api/products";
+import type { Product, CafeProduct, FlowersProduct, BooksProduct } from "@/lib/types/product";
+import {
+  getProductName,
+  getProductDescription,
+  getProductImageUrl,
+  formatPrice,
+  toUiSection,
+} from "@/lib/utils/product-helpers";
+import { validateProductImage } from "@/lib/utils/image-validation";
+
+const MAX_IMAGE_COUNT = 10;
+
+export default function ProductDetailPage() {
+  const params = useParams();
+  const router = useRouter();
+  const productId = params.id as string;
+
+  const [product, setProduct] = useState<Product | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Form state
+  const [formData, setFormData] = useState<any>({});
+  const [newImages, setNewImages] = useState<File[]>([]);
+  const [imagePreviews, setImagePreviews] = useState<string[]>([]);
+  const [imageError, setImageError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchProduct();
+  }, [productId]);
+
+  const fetchProduct = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await productsApi.getProduct(productId);
+
+      if (response.success && response.data) {
+        setProduct(response.data.product);
+        initializeFormData(response.data.product);
+      } else {
+        setError("Failed to load product");
+      }
+    } catch (err: any) {
+      console.error("Error fetching product:", err);
+      setError(err.message || "Failed to load product");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const initializeFormData = (prod: Product) => {
+    const baseData = {
+      price: prod.price,
+      compareAtPrice: prod.compareAtPrice || "",
+      costPrice: prod.costPrice || "",
+      stockQuantity: prod.stockQuantity,
+      trackQuantity: prod.trackQuantity,
+      continueSellingOutOfStock: prod.continueSellingOutOfStock,
+      status: prod.status,
+      tags: prod.tags.join(", "),
+      collections: prod.collections.join(", "),
+      sku: prod.sku,
+    };
+
+    if (prod.section === "CAFE") {
+      const cafe = (prod as CafeProduct).cafeProduct;
+      setFormData({
+        ...baseData,
+        name: cafe.name,
+        description: cafe.description || "",
+        category: cafe.category,
+        origin: cafe.origin || "",
+        roastLevel: cafe.roastLevel || "",
+        caffeineContent: cafe.caffeineContent || "",
+        size: cafe.size || "",
+        temperature: cafe.temperature || "",
+        allergens: cafe.allergens?.join(", ") || "",
+        calories: cafe.calories || "",
+      });
+    } else if (prod.section === "FLOWERS") {
+      const flowers = (prod as FlowersProduct).flowersProduct;
+      setFormData({
+        ...baseData,
+        name: flowers.name,
+        description: flowers.description || "",
+        arrangementType: flowers.arrangementType,
+        occasion: flowers.occasion || "",
+        colors: flowers.colors?.join(", ") || "",
+        flowerTypes: flowers.flowerTypes?.join(", ") || "",
+        size: flowers.size || "",
+        seasonality: flowers.seasonality || "",
+        careInstructions: flowers.careInstructions || "",
+        vaseIncluded: flowers.vaseIncluded,
+      });
+    } else if (prod.section === "BOOKS") {
+      const books = (prod as BooksProduct).booksProduct;
+      setFormData({
+        ...baseData,
+        title: books.title,
+        description: books.description || "",
+        author: books.author,
+        isbn: books.isbn || "",
+        publisher: books.publisher || "",
+        publishDate: books.publishDate || "",
+        language: books.language,
+        pageCount: books.pageCount || "",
+        format: books.format,
+        genre: books.genre.join(", "),
+        condition: books.condition,
+        edition: books.edition || "",
+        dimensions: books.dimensions || "",
+        weight: books.weight || "",
+      });
+    }
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    const existingCount = (product?.images?.length || 0) + newImages.length;
+    const availableSlots = MAX_IMAGE_COUNT - existingCount;
+    if (availableSlots <= 0) {
+      setImageError("Maximum 10 images allowed per product.");
+      return;
+    }
+
+    const filesToProcess = files.slice(0, availableSlots);
+    const validationResults = await Promise.all(
+      filesToProcess.map(async (file) => {
+        const validation = await validateProductImage(file);
+        return { file, validation };
+      })
+    );
+
+    const validFiles = validationResults.filter((item) => item.validation.valid).map((item) => item.file);
+    const invalidMessages = validationResults
+      .filter((item) => !item.validation.valid && item.validation.error)
+      .map((item) => `${item.file.name}: ${item.validation.error}`);
+
+    if (invalidMessages.length > 0) {
+      setImageError(invalidMessages.join(" "));
+    } else {
+      setImageError(null);
+    }
+
+    if (validFiles.length === 0) return;
+
+    setNewImages((prev) => [...prev, ...validFiles]);
+
+    validFiles.forEach((file) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setImagePreviews((prev) => [...prev, reader.result as string]);
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const removeNewImage = (index: number) => {
+    setNewImages((prev) => prev.filter((_, i) => i !== index));
+    setImagePreviews((prev) => prev.filter((_, i) => i !== index));
+    setImageError(null);
+  };
+
+  const handleDeleteImage = async (imageId: string) => {
+    if (!product || !confirm("Are you sure you want to delete this image?")) return;
+
+    try {
+      const response = await productsApi.deleteImage(product.id, imageId);
+      if (response.success) {
+        // Refresh product
+        fetchProduct();
+      }
+    } catch (err: any) {
+      alert("Failed to delete image: " + err.message);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!product) return;
+
+    try {
+      setSaving(true);
+
+      // Build update payload based on section
+      const updateData: any = {
+        price: parseFloat(formData.price),
+        compareAtPrice: formData.compareAtPrice ? parseFloat(formData.compareAtPrice) : undefined,
+        costPrice: formData.costPrice ? parseFloat(formData.costPrice) : undefined,
+        stockQuantity: parseInt(formData.stockQuantity),
+        trackQuantity: formData.trackQuantity,
+        continueSellingOutOfStock: formData.continueSellingOutOfStock,
+        status: formData.status,
+        tags: formData.tags ? formData.tags.split(",").map((t: string) => t.trim()).filter(Boolean) : [],
+        collections: formData.collections ? formData.collections.split(",").map((c: string) => c.trim()).filter(Boolean) : [],
+      };
+
+      if (product.section === "CAFE") {
+        updateData.cafeAttributes = {
+          name: formData.name,
+          description: formData.description || undefined,
+          category: formData.category,
+          origin: formData.origin || undefined,
+          roastLevel: formData.roastLevel || undefined,
+          caffeineContent: formData.caffeineContent || undefined,
+          size: formData.size || undefined,
+          temperature: formData.temperature || undefined,
+          allergens: formData.allergens ? formData.allergens.split(",").map((a: string) => a.trim()).filter(Boolean) : [],
+          calories: formData.calories ? parseInt(formData.calories) : undefined,
+        };
+      } else if (product.section === "FLOWERS") {
+        updateData.flowersAttributes = {
+          name: formData.name,
+          description: formData.description || undefined,
+          arrangementType: formData.arrangementType,
+          occasion: formData.occasion || undefined,
+          colors: formData.colors ? formData.colors.split(",").map((c: string) => c.trim()).filter(Boolean) : [],
+          flowerTypes: formData.flowerTypes ? formData.flowerTypes.split(",").map((f: string) => f.trim()).filter(Boolean) : [],
+          size: formData.size || undefined,
+          seasonality: formData.seasonality || undefined,
+          careInstructions: formData.careInstructions || undefined,
+          vaseIncluded: formData.vaseIncluded,
+        };
+      } else if (product.section === "BOOKS") {
+        updateData.booksAttributes = {
+          title: formData.title,
+          description: formData.description || undefined,
+          author: formData.author,
+          isbn: formData.isbn || undefined,
+          publisher: formData.publisher || undefined,
+          publishDate: formData.publishDate || undefined,
+          language: formData.language || "English",
+          pageCount: formData.pageCount ? parseInt(formData.pageCount) : undefined,
+          format: formData.format,
+          genre: formData.genre ? formData.genre.split(",").map((g: string) => g.trim()).filter(Boolean) : [],
+          condition: formData.condition || "New",
+          edition: formData.edition || undefined,
+          dimensions: formData.dimensions || undefined,
+          weight: formData.weight ? parseInt(formData.weight) : undefined,
+        };
+      }
+
+      const response = await productsApi.updateProduct(product.id, updateData);
+
+      if (response.success) {
+        // Upload new images if any
+        if (newImages.length > 0) {
+          try {
+            await productsApi.uploadImages(product.id, newImages);
+            setNewImages([]);
+            setImagePreviews([]);
+          } catch (imgErr: any) {
+            console.error("Failed to upload new images:", imgErr);
+            alert(imgErr?.message || "Some images failed to upload. Please try again.");
+          }
+        }
+
+        // Refresh product
+        await fetchProduct();
+        alert("Product updated successfully!");
+      } else {
+        throw new Error("Failed to update product");
+      }
+    } catch (err: any) {
+      console.error("Error saving product:", err);
+      alert("Failed to save product: " + err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!product || !confirm("Are you sure you want to delete this product? This action cannot be undone.")) return;
+
+    try {
+      const response = await productsApi.deleteProduct(product.id);
+      if (response.success) {
+        alert("Product deleted successfully!");
+        router.push("/products");
+      }
+    } catch (err: any) {
+      alert("Failed to delete product: " + err.message);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
+        <span className="ml-2 text-gray-600">Loading product...</span>
+      </div>
+    );
+  }
+
+  if (error || !product) {
+    return (
+      <div className="flex flex-col items-center justify-center h-screen">
+        <p className="text-red-600 mb-4">{error || "Product not found"}</p>
+        <Button onClick={() => router.push("/products")}>Back to Products</Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* Top Action Bar */}
+      <div className="bg-[#1a1a1a] border-b border-gray-800">
+        <div className="flex items-center justify-between px-4 py-3">
+          <div className="flex items-center gap-3">
+            <Link href="/products">
+              <button className="p-1.5 hover:bg-[#303030] rounded transition-colors">
+                <ArrowLeft className="w-5 h-5 text-gray-300" />
+              </button>
+            </Link>
+            <div className="flex items-center gap-2">
+              <span className="text-white font-medium">{getProductName(product)}</span>
+              <span
+                className={`px-2 py-0.5 text-white text-xs font-medium rounded ${
+                  product.status === "ACTIVE" ? "bg-green-600" : "bg-gray-600"
+                }`}
+              >
+                {product.status}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              className="bg-transparent border-gray-600 text-gray-300 hover:bg-[#303030]"
+              onClick={handleDelete}
+            >
+              Delete
+            </Button>
+            <Button onClick={handleSave} disabled={saving} className="bg-blue-600 hover:bg-blue-700 text-white">
+              {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}
+              Save
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="max-w-7xl mx-auto p-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left Column - 2/3 */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Basic Information */}
+            <div className="bg-white rounded-lg border border-gray-200 p-6">
+              <h2 className="text-base font-semibold text-gray-900 mb-4">Basic Information</h2>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    {product.section === "BOOKS" ? "Title" : "Name"}
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.title || formData.name || ""}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        [product.section === "BOOKS" ? "title" : "name"]: e.target.value,
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                  <textarea
+                    rows={4}
+                    value={formData.description || ""}
+                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Section-Specific Fields - CAFE */}
+            {product.section === "CAFE" && (
+              <div className="bg-white rounded-lg border border-gray-200 p-6">
+                <h2 className="text-base font-semibold text-gray-900 mb-4">Cafe Details</h2>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
+                    <input
+                      type="text"
+                      value={formData.category || ""}
+                      onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Caffeine Content</label>
+                    <input
+                      type="text"
+                      value={formData.caffeineContent || ""}
+                      onChange={(e) => setFormData({ ...formData, caffeineContent: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Origin</label>
+                    <input
+                      type="text"
+                      value={formData.origin || ""}
+                      onChange={(e) => setFormData({ ...formData, origin: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Roast Level</label>
+                    <input
+                      type="text"
+                      value={formData.roastLevel || ""}
+                      onChange={(e) => setFormData({ ...formData, roastLevel: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Size</label>
+                    <input
+                      type="text"
+                      value={formData.size || ""}
+                      onChange={(e) => setFormData({ ...formData, size: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Temperature</label>
+                    <input
+                      type="text"
+                      value={formData.temperature || ""}
+                      onChange={(e) => setFormData({ ...formData, temperature: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Allergens (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.allergens || ""}
+                      onChange={(e) => setFormData({ ...formData, allergens: e.target.value })}
+                      placeholder="Dairy, Nuts, Gluten"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Calories</label>
+                    <input
+                      type="number"
+                      value={formData.calories || ""}
+                      onChange={(e) => setFormData({ ...formData, calories: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Section-Specific Fields - FLOWERS */}
+            {product.section === "FLOWERS" && (
+              <div className="bg-white rounded-lg border border-gray-200 p-6">
+                <h2 className="text-base font-semibold text-gray-900 mb-4">Flower Details</h2>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Arrangement Type</label>
+                    <input
+                      type="text"
+                      value={formData.arrangementType || ""}
+                      onChange={(e) => setFormData({ ...formData, arrangementType: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Occasion</label>
+                    <input
+                      type="text"
+                      value={formData.occasion || ""}
+                      onChange={(e) => setFormData({ ...formData, occasion: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Colors (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.colors || ""}
+                      onChange={(e) => setFormData({ ...formData, colors: e.target.value })}
+                      placeholder="Red, White, Pink"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Flower Types (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.flowerTypes || ""}
+                      onChange={(e) => setFormData({ ...formData, flowerTypes: e.target.value })}
+                      placeholder="Roses, Tulips, Lilies"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Size</label>
+                    <input
+                      type="text"
+                      value={formData.size || ""}
+                      onChange={(e) => setFormData({ ...formData, size: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Seasonality</label>
+                    <input
+                      type="text"
+                      value={formData.seasonality || ""}
+                      onChange={(e) => setFormData({ ...formData, seasonality: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Care Instructions</label>
+                    <textarea
+                      rows={3}
+                      value={formData.careInstructions || ""}
+                      onChange={(e) => setFormData({ ...formData, careInstructions: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="flex items-center text-sm">
+                      <input
+                        type="checkbox"
+                        checked={formData.vaseIncluded || false}
+                        onChange={(e) => setFormData({ ...formData, vaseIncluded: e.target.checked })}
+                        className="mr-2"
+                      />
+                      Vase Included
+                    </label>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Section-Specific Fields - BOOKS */}
+            {product.section === "BOOKS" && (
+              <div className="bg-white rounded-lg border border-gray-200 p-6">
+                <h2 className="text-base font-semibold text-gray-900 mb-4">Book Details</h2>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Author</label>
+                    <input
+                      type="text"
+                      value={formData.author || ""}
+                      onChange={(e) => setFormData({ ...formData, author: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">ISBN</label>
+                    <input
+                      type="text"
+                      value={formData.isbn || ""}
+                      onChange={(e) => setFormData({ ...formData, isbn: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Publisher</label>
+                    <input
+                      type="text"
+                      value={formData.publisher || ""}
+                      onChange={(e) => setFormData({ ...formData, publisher: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Language</label>
+                    <input
+                      type="text"
+                      value={formData.language || ""}
+                      onChange={(e) => setFormData({ ...formData, language: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Page Count</label>
+                    <input
+                      type="number"
+                      value={formData.pageCount || ""}
+                      onChange={(e) => setFormData({ ...formData, pageCount: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Format</label>
+                    <input
+                      type="text"
+                      value={formData.format || ""}
+                      onChange={(e) => setFormData({ ...formData, format: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Condition</label>
+                    <input
+                      type="text"
+                      value={formData.condition || ""}
+                      onChange={(e) => setFormData({ ...formData, condition: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Edition</label>
+                    <input
+                      type="text"
+                      value={formData.edition || ""}
+                      onChange={(e) => setFormData({ ...formData, edition: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Genres (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.genre || ""}
+                      onChange={(e) => setFormData({ ...formData, genre: e.target.value })}
+                      placeholder="Fiction, Mystery, Thriller"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Pricing */}
+            <div className="bg-white rounded-lg border border-gray-200 p-6">
+              <h2 className="text-base font-semibold text-gray-900 mb-4">Pricing</h2>
+              <div className="grid grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Price</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={formData.price || ""}
+                    onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Compare at Price</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={formData.compareAtPrice || ""}
+                    onChange={(e) => setFormData({ ...formData, compareAtPrice: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Cost Price</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={formData.costPrice || ""}
+                    onChange={(e) => setFormData({ ...formData, costPrice: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Images */}
+            <div className="bg-white rounded-lg border border-gray-200 p-6">
+              <h2 className="text-base font-semibold text-gray-900 mb-4">Media</h2>
+              <div className="space-y-4">
+                {/* Existing Images */}
+                {product.images && product.images.length > 0 && (
+                  <div className="grid grid-cols-4 gap-4">
+                    {product.images.map((image) => {
+                      const imageUrl =
+                        image.signedMediumUrl || image.mediumUrl || image.signedThumbnailUrl || image.thumbnailUrl;
+                      return (
+                        <div key={image.id} className="relative group">
+                          <Image
+                            src={imageUrl}
+                            alt={image.altText || "Product image"}
+                            width={200}
+                            height={200}
+                            className="w-full h-32 object-cover rounded-lg border border-gray-200"
+                          />
+                          <button
+                            onClick={() => handleDeleteImage(image.id)}
+                            className="absolute top-2 right-2 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* New Image Previews */}
+                {imagePreviews.length > 0 && (
+                  <div className="grid grid-cols-4 gap-4">
+                    {imagePreviews.map((preview, index) => (
+                      <div key={index} className="relative group">
+                        <Image
+                          src={preview}
+                          alt={`New image ${index + 1}`}
+                          width={200}
+                          height={200}
+                          className="w-full h-32 object-cover rounded-lg border border-gray-200"
+                          unoptimized
+                        />
+                        <button
+                          onClick={() => removeNewImage(index)}
+                          className="absolute top-2 right-2 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                        <span className="absolute bottom-2 left-2 px-2 py-0.5 bg-blue-600 text-white text-xs rounded">
+                          New
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Upload Area */}
+                <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-blue-500 transition-colors">
+                  <input
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp"
+                    multiple
+                    onChange={handleImageUpload}
+                    className="hidden"
+                    id="image-upload"
+                  />
+                  <label htmlFor="image-upload" className="cursor-pointer">
+                    <Upload className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                    <p className="text-sm text-gray-600 mb-1">
+                      <span className="text-blue-600 font-medium">Click to upload</span> or drag and drop
+                    </p>
+                    <p className="text-xs text-gray-500">PNG, JPG, WebP up to 5MB (max 10 images)</p>
+                  </label>
+                </div>
+                {imageError && <p className="text-sm text-red-600">{imageError}</p>}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column - 1/3 */}
+          <div className="space-y-6">
+            {/* Status */}
+            <div className="bg-white rounded-lg border border-gray-200 p-6">
+              <h2 className="text-base font-semibold text-gray-900 mb-4">Status</h2>
+              <select
+                value={formData.status || "ACTIVE"}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="ACTIVE">Active</option>
+                <option value="DRAFT">Draft</option>
+              </select>
+            </div>
+
+            {/* Inventory */}
+            <div className="bg-white rounded-lg border border-gray-200 p-6">
+              <h2 className="text-base font-semibold text-gray-900 mb-4">Inventory</h2>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">SKU</label>
+                  <input
+                    type="text"
+                    value={formData.sku || ""}
+                    disabled
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Stock Quantity</label>
+                  <input
+                    type="number"
+                    value={formData.stockQuantity || 0}
+                    onChange={(e) => setFormData({ ...formData, stockQuantity: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="flex items-center text-sm">
+                    <input
+                      type="checkbox"
+                      checked={formData.trackQuantity || false}
+                      onChange={(e) => setFormData({ ...formData, trackQuantity: e.target.checked })}
+                      className="mr-2"
+                    />
+                    Track inventory
+                  </label>
+                </div>
+                <div>
+                  <label className="flex items-center text-sm">
+                    <input
+                      type="checkbox"
+                      checked={formData.continueSellingOutOfStock || false}
+                      onChange={(e) =>
+                        setFormData({ ...formData, continueSellingOutOfStock: e.target.checked })
+                      }
+                      className="mr-2"
+                    />
+                    Continue selling when out of stock
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {/* Organization */}
+            <div className="bg-white rounded-lg border border-gray-200 p-6">
+              <h2 className="text-base font-semibold text-gray-900 mb-4">Organization</h2>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Section</label>
+                  <input
+                    type="text"
+                    value={product.section}
+                    disabled
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Tags (comma-separated)</label>
+                  <input
+                    type="text"
+                    value={formData.tags || ""}
+                    onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
+                    placeholder="featured, new, bestseller"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Collections (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.collections || ""}
+                    onChange={(e) => setFormData({ ...formData, collections: e.target.value })}
+                    placeholder="summer, sale"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Inventory Info (Read-only) */}
+            {product.inventory && (
+              <div className="bg-white rounded-lg border border-gray-200 p-6">
+                <h2 className="text-base font-semibold text-gray-900 mb-4">Inventory Details</h2>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">On Hand:</span>
+                    <span className="font-medium">{product.inventory.onHand}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Available:</span>
+                    <span className="font-medium">{product.inventory.available}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Committed:</span>
+                    <span className="font-medium">{product.inventory.committed}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Location:</span>
+                    <span className="font-medium">{product.inventory.location}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
