@@ -195,13 +195,16 @@ class ApiClient {
   private async request<T>(endpoint: string, options: RequestOptions = {}, retry = false): Promise<T> {
     const { requiresAuth = true, headers = {}, ...fetchOptions } = options;
 
-    const requestHeaders: HeadersInit = {
+    const requestHeaders = new Headers({
       "Content-Type": "application/json",
-      ...headers,
-    };
+    });
+
+    new Headers(headers).forEach((value, key) => {
+      requestHeaders.set(key, value);
+    });
 
     if (requiresAuth && this.tokens?.accessToken) {
-      requestHeaders["Authorization"] = `Bearer ${this.tokens.accessToken}`;
+      requestHeaders.set("Authorization", `Bearer ${this.tokens.accessToken}`);
     }
 
     const url = `${this.baseUrl}${endpoint}`;
@@ -277,12 +280,10 @@ class ApiClient {
   ): Promise<T> {
     const { requiresAuth = true, headers = {}, ...fetchOptions } = options || {};
 
-    const requestHeaders: HeadersInit = {
-      ...headers,
-    };
+    const requestHeaders = new Headers(headers);
 
     if (requiresAuth && this.tokens?.accessToken) {
-      requestHeaders["Authorization"] = `Bearer ${this.tokens.accessToken}`;
+      requestHeaders.set("Authorization", `Bearer ${this.tokens.accessToken}`);
     }
 
     const url = `${this.baseUrl}${endpoint}`;
