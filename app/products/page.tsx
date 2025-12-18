@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
-import { Plus, Search, Filter, Loader2 } from "lucide-react";
+import { Plus, Search, Filter, Loader2, Eye } from "lucide-react";
 import { ProductFilterModal } from "@/components/products/product-filter-modal";
 import { productsApi } from "@/lib/api/products";
 import type { Product, ProductQueryParams } from "@/lib/types/product";
@@ -199,6 +199,20 @@ export default function ProductsPage() {
     }
   };
 
+  const getPreviewUrl = (product: Product, section: ProductSection) => {
+    const baseUrl = "https://www.triobymaham.com";
+    switch (section) {
+      case "cafe":
+        return `${baseUrl}/CafeMenu/${product.id}`;
+      case "flowers":
+        return `${baseUrl}/flowers/${product.id}`;
+      case "books":
+        return `${baseUrl}/books/${product.id}`;
+      default:
+        return "";
+    }
+  };
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setPagination((prev) => ({ ...prev, page: 1 })); // Reset to first page
@@ -344,19 +358,25 @@ export default function ProductsPage() {
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Status
                   </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
                 {products.map((product) => {
                   const imageUrl = getProductImageUrl(product, "thumbnail");
+                  const previewUrl = getPreviewUrl(product, activeTab);
 
                   return (
                     <tr
                       key={product.id}
-                      className="hover:bg-gray-50 cursor-pointer"
-                      onClick={() => (window.location.href = `/products/${product.id}`)}
+                      className="hover:bg-gray-50"
                     >
-                      <td className="px-6 py-4">
+                      <td
+                        className="px-6 py-4 cursor-pointer"
+                        onClick={() => (window.location.href = `/products/${product.id}`)}
+                      >
                         <div className="flex items-center gap-3">
                           {imageUrl ? (
                             <Image
@@ -377,13 +397,48 @@ export default function ProductsPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-sm text-gray-500">{product.sku}</td>
-                      <td className="px-6 py-4 text-sm text-gray-900 capitalize">
+                      <td
+                        className="px-6 py-4 text-sm text-gray-500 cursor-pointer"
+                        onClick={() => (window.location.href = `/products/${product.id}`)}
+                      >
+                        {product.sku}
+                      </td>
+                      <td
+                        className="px-6 py-4 text-sm text-gray-900 capitalize cursor-pointer"
+                        onClick={() => (window.location.href = `/products/${product.id}`)}
+                      >
                         {getProductCategory(product)}
                       </td>
-                      <td className="px-6 py-4 text-sm text-gray-900">{formatPrice(product.price)}</td>
-                      <td className="px-6 py-4 text-sm text-gray-900">{product.stockQuantity}</td>
-                      <td className="px-6 py-4">{getAvailabilityBadge(product.availability)}</td>
+                      <td
+                        className="px-6 py-4 text-sm text-gray-900 cursor-pointer"
+                        onClick={() => (window.location.href = `/products/${product.id}`)}
+                      >
+                        {formatPrice(product.price)}
+                      </td>
+                      <td
+                        className="px-6 py-4 text-sm text-gray-900 cursor-pointer"
+                        onClick={() => (window.location.href = `/products/${product.id}`)}
+                      >
+                        {product.stockQuantity}
+                      </td>
+                      <td
+                        className="px-6 py-4 cursor-pointer"
+                        onClick={() => (window.location.href = `/products/${product.id}`)}
+                      >
+                        {getAvailabilityBadge(product.availability)}
+                      </td>
+                      <td className="px-6 py-4">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            window.open(previewUrl, '_blank');
+                          }}
+                          className="p-2 hover:bg-gray-100 rounded-md transition-colors"
+                          title="Preview on store"
+                        >
+                          <Eye className="w-4 h-4 text-gray-600" />
+                        </button>
+                      </td>
                     </tr>
                   );
                 })}

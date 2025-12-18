@@ -35,12 +35,12 @@ const navigationItems: NavItem[] = [
     icon: Package,
     children: [
       { title: "Inventory", href: "/inventory", icon: Archive },
-      { title: "Purchase orders", href: "/purchase-orders", icon: ShoppingCart },
-      { title: "Gift cards", href: "/gift-cards", icon: Gift },
+      // { title: "Purchase orders", href: "/purchase-orders", icon: ShoppingCart },
+      // { title: "Gift cards", href: "/gift-cards", icon: Gift },
     ],
   },
   { title: "Customers", href: "/customers", icon: Users },
-  { title: "Discounts", href: "/discounts", icon: Tag },
+  // { title: "Discounts", href: "/discounts", icon: Tag },
   { title: "Analytics", href: "/analytics", icon: BarChart3 },
 ];
 

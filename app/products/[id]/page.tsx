@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, MoreHorizontal, ChevronDown, Loader2, Upload, X, Save } from "lucide-react";
+import { ArrowLeft, MoreHorizontal, ChevronDown, Loader2, Upload, X, Save, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { productsApi } from "@/lib/api/products";
 import type { Product, CafeProduct, FlowersProduct, BooksProduct } from "@/lib/types/product";
@@ -295,6 +295,20 @@ export default function ProductDetailPage() {
     }
   };
 
+  const getPreviewUrl = (prod: Product) => {
+    const baseUrl = "https://www.triobymaham.com";
+    switch (prod.section) {
+      case "CAFE":
+        return `${baseUrl}/CafeMenu/${prod.id}`;
+      case "FLOWERS":
+        return `${baseUrl}/flowers/${prod.id}`;
+      case "BOOKS":
+        return `${baseUrl}/books/${prod.id}`;
+      default:
+        return "";
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen">
@@ -336,6 +350,14 @@ export default function ProductDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              className="bg-transparent border-gray-600 text-gray-300 hover:bg-[#303030]"
+              onClick={() => window.open(getPreviewUrl(product), '_blank')}
+            >
+              <ExternalLink className="w-4 h-4 mr-2" />
+              Preview
+            </Button>
             <Button
               variant="outline"
               className="bg-transparent border-gray-600 text-gray-300 hover:bg-[#303030]"
