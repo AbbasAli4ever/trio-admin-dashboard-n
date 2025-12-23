@@ -15,6 +15,7 @@ import {
   Settings,
   ChevronDown,
   ChevronRight,
+  TrendingUp,
   type LucideIcon,
 } from "lucide-react";
 import { useState, useEffect } from "react";
@@ -28,6 +29,7 @@ interface NavItem {
 
 const navigationItems: NavItem[] = [
   { title: "Home", href: "/", icon: Home },
+  { title: "Home 2", href: "/home2", icon: TrendingUp },
   { title: "Orders", href: "/orders", icon: ShoppingCart },
   {
     title: "Products",

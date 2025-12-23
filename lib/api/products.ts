@@ -1,9 +1,9 @@
 // Products API Service
 
 import { apiClient } from "./client";
+import type { ApiResponse } from "../types/api";
 import type {
   Product,
-  ApiResponse,
   ProductListResponse,
   ProductQueryParams,
   CreateProductRequest,

@@ -1,12 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { OrdersTable } from "@/components/orders/orders-table";
-import { mockOrders } from "@/lib/data";
+import { ordersApi } from "@/lib/api/orders";
+import type {
+  Order,
+  OrdersPagination,
+  OrdersStatsResponse,
+  PaymentStatus,
+  FulfillmentStatus,
+  OrderQueryParams,
+} from "@/lib/types/order";
 import {
   ShoppingCart,
   Search,
@@ -15,32 +23,113 @@ import {
   Download,
 } from "lucide-react";
 
+type PaymentFilterValue = "all" | Lowercase<PaymentStatus>;
+type FulfillmentFilterValue = "all" | Lowercase<FulfillmentStatus>;
+const PAGE_SIZE = 20;
+
 export default function OrdersPage() {
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [pagination, setPagination] = useState<OrdersPagination | null>(null);
+  const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState("");
-  const [paymentFilter, setPaymentFilter] = useState("all");
-  const [fulfillmentFilter, setFulfillmentFilter] = useState("all");
+  const [paymentFilter, setPaymentFilter] = useState<PaymentFilterValue>("all");
+  const [fulfillmentFilter, setFulfillmentFilter] = useState<FulfillmentFilterValue>("all");
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [stats, setStats] = useState<OrdersStatsResponse | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
 
-  // Filter orders based on search and filters
-  const filteredOrders = mockOrders.filter((order) => {
-    const matchesSearch =
-      order.orderNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      order.customer.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      order.customer.email.toLowerCase().includes(searchQuery.toLowerCase());
+  const buildQueryParams = (includePagination = true): OrderQueryParams => {
+    const params: OrderQueryParams = {};
 
-    const matchesPayment =
-      paymentFilter === "all" || order.paymentStatus === paymentFilter;
+    if (includePagination) {
+      params.page = page;
+      params.limit = PAGE_SIZE;
+    }
 
-    const matchesFulfillment =
-      fulfillmentFilter === "all" || order.fulfillmentStatus === fulfillmentFilter;
+    if (searchQuery.trim()) {
+      params.search = searchQuery.trim();
+    }
 
-    return matchesSearch && matchesPayment && matchesFulfillment;
-  });
+    if (paymentFilter !== "all") {
+      params.paymentStatus = paymentFilter.toUpperCase() as PaymentStatus;
+    }
 
-  // Calculate stats
-  const totalOrders = mockOrders.length;
-  const paidOrders = mockOrders.filter((o) => o.paymentStatus === "paid").length;
-  const fulfilledOrders = mockOrders.filter((o) => o.fulfillmentStatus === "fulfilled").length;
-  const pendingOrders = mockOrders.filter((o) => o.paymentStatus === "pending").length;
+    if (fulfillmentFilter !== "all") {
+      params.fulfillmentStatus = fulfillmentFilter.toUpperCase() as FulfillmentStatus;
+    }
+
+    return params;
+  };
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchOrders = async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const response = await ordersApi.getOrders(buildQueryParams());
+        if (!isMounted) return;
+        setOrders(response.data?.orders ?? []);
+        setPagination(response.data?.pagination ?? null);
+      } catch (err) {
+        if (!isMounted) return;
+        const message = err instanceof Error ? err.message : "Unable to load orders.";
+        setError(message);
+        setOrders([]);
+        setPagination(null);
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    fetchOrders();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [page, searchQuery, paymentFilter, fulfillmentFilter]);
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchStats = async () => {
+      setStatsLoading(true);
+      setStatsError(null);
+      try {
+        const response = await ordersApi.getStats();
+        if (!isMounted) return;
+        setStats(response.data ?? null);
+      } catch (err) {
+        if (!isMounted) return;
+        const message = err instanceof Error ? err.message : "Unable to load order stats.";
+        setStatsError(message);
+        setStats(null);
+      } finally {
+        if (isMounted) {
+          setStatsLoading(false);
+        }
+      }
+    };
+
+    fetchStats();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const totalOrders =
+    stats?.overview.totalOrders ?? pagination?.totalOrders ?? orders.length;
+  const paidOrders =
+    stats?.paymentStatus?.PAID ?? orders.filter((o) => o.paymentStatus === "PAID").length;
+  const fulfilledOrders =
+    stats?.fulfillmentStatus?.FULFILLED ?? orders.filter((o) => o.fulfillmentStatus === "FULFILLED").length;
+  const pendingOrders =
+    stats?.paymentStatus?.PENDING ?? orders.filter((o) => o.paymentStatus === "PENDING").length;
 
   const paymentOptions = [
     { value: "all", label: "All Payments" },
@@ -58,50 +147,36 @@ export default function OrdersPage() {
     { value: "scheduled", label: "Scheduled" },
   ];
 
-  const handleExport = () => {
-    // Export filtered orders to CSV
-    const ordersToExport = filteredOrders.length > 0 ? filteredOrders : mockOrders;
+  const handleExport = async () => {
+    try {
+      setIsExporting(true);
+      const blob = await ordersApi.exportOrders(buildQueryParams(false));
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `orders-export-${new Date().toISOString().split("T")[0]}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to export orders.";
+      alert(message);
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
-    const headers = [
-      "Order Number",
-      "Customer Name",
-      "Customer Email",
-      "Date",
-      "Section",
-      "Payment Status",
-      "Fulfillment Status",
-      "Items",
-      "Total"
-    ];
-    const csvRows = [headers.join(",")];
+  const handlePreviousPage = () => {
+    if (page > 1 && pagination?.hasPrevious) {
+      setPage((prev) => Math.max(prev - 1, 1));
+    }
+  };
 
-    ordersToExport.forEach(order => {
-      const row = [
-        order.orderNumber,
-        `"${order.customer.name}"`,
-        order.customer.email,
-        order.date.toISOString().split("T")[0],
-        order.section,
-        order.paymentStatus,
-        order.fulfillmentStatus,
-        order.items,
-        order.total.replace("Rs ", "")
-      ];
-      csvRows.push(row.join(","));
-    });
-
-    const csvContent = csvRows.join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv" });
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `orders-export-${new Date().toISOString().split("T")[0]}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
-
-    alert(`Exported ${ordersToExport.length} orders successfully!`);
+  const handleNextPage = () => {
+    if (pagination?.hasNext) {
+      setPage((prev) => prev + 1);
+    }
   };
 
   return (
@@ -118,9 +193,9 @@ export default function OrdersPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={handleExport}>
+          <Button variant="outline" onClick={handleExport} disabled={isExporting}>
             <Download className="w-4 h-4 mr-2" />
-            Export
+            {isExporting ? "Exporting..." : "Export"}
           </Button>
           <Link href="/orders/new">
             <Button>
@@ -135,21 +210,34 @@ export default function OrdersPage() {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
         <div className="bg-white rounded-lg border border-gray-200 p-4">
           <p className="text-sm text-gray-600 mb-1">Total Orders</p>
-          <p className="text-2xl font-semibold text-gray-900">{totalOrders}</p>
+          <p className="text-2xl font-semibold text-gray-900">
+            {statsLoading ? "..." : totalOrders}
+          </p>
         </div>
         <div className="bg-white rounded-lg border border-gray-200 p-4">
           <p className="text-sm text-gray-600 mb-1">Paid</p>
-          <p className="text-2xl font-semibold text-green-600">{paidOrders}</p>
+          <p className="text-2xl font-semibold text-green-600">
+            {statsLoading ? "..." : paidOrders}
+          </p>
         </div>
         <div className="bg-white rounded-lg border border-gray-200 p-4">
           <p className="text-sm text-gray-600 mb-1">Fulfilled</p>
-          <p className="text-2xl font-semibold text-blue-600">{fulfilledOrders}</p>
+          <p className="text-2xl font-semibold text-blue-600">
+            {statsLoading ? "..." : fulfilledOrders}
+          </p>
         </div>
         <div className="bg-white rounded-lg border border-gray-200 p-4">
           <p className="text-sm text-gray-600 mb-1">Pending</p>
-          <p className="text-2xl font-semibold text-yellow-600">{pendingOrders}</p>
+          <p className="text-2xl font-semibold text-yellow-600">
+            {statsLoading ? "..." : pendingOrders}
+          </p>
         </div>
       </div>
+      {statsError && (
+        <div className="mb-4 text-sm text-red-600">
+          {statsError}
+        </div>
+      )}
 
       {/* Filters and Search */}
       <div className="mb-4 flex items-center justify-end gap-3">
@@ -159,20 +247,29 @@ export default function OrdersPage() {
             placeholder="Search orders..."
             className="pl-10"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setPage(1);
+            }}
           />
         </div>
 
         <Select
           options={paymentOptions}
           value={paymentFilter}
-          onChange={(e) => setPaymentFilter(e.target.value)}
+          onChange={(e) => {
+            setPaymentFilter(e.target.value as PaymentFilterValue);
+            setPage(1);
+          }}
         />
 
         <Select
           options={fulfillmentOptions}
           value={fulfillmentFilter}
-          onChange={(e) => setFulfillmentFilter(e.target.value)}
+          onChange={(e) => {
+            setFulfillmentFilter(e.target.value as FulfillmentFilterValue);
+            setPage(1);
+          }}
         />
 
         <Button variant="outline" size="icon">
@@ -181,19 +278,32 @@ export default function OrdersPage() {
       </div>
 
       {/* Orders Table */}
-      <OrdersTable orders={filteredOrders} />
+      {error && (
+        <div className="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+      <OrdersTable orders={orders} loading={isLoading} />
 
       {/* Pagination Info */}
-      {filteredOrders.length > 0 && (
+      {pagination && (
         <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
           <p>
-            Showing {filteredOrders.length} of {mockOrders.length} orders
+            Showing {orders.length} of {pagination.totalOrders} orders
           </p>
           <div className="flex items-center gap-2">
-            <button className="px-3 py-1 border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+            <button
+              className="px-3 py-1 border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={!pagination.hasPrevious || isLoading}
+              onClick={handlePreviousPage}
+            >
               Previous
             </button>
-            <button className="px-3 py-1 border border-gray-200 rounded hover:bg-gray-50">
+            <button
+              className="px-3 py-1 border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={!pagination.hasNext || isLoading}
+              onClick={handleNextPage}
+            >
               Next
             </button>
           </div>

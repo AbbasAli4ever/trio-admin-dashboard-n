@@ -1,3 +1,5 @@
+import type { ApiResponse } from "./api";
+
 // Product API Types based on backend API documentation v2.0.0
 
 export type ProductSection = "CAFE" | "FLOWERS" | "BOOKS";
@@ -137,27 +139,6 @@ export interface BooksProduct extends BaseProduct {
 export type Product = CafeProduct | FlowersProduct | BooksProduct;
 
 // API Response Types
-export interface ApiResponse<T> {
-  success: boolean;
-  data?: T;
-  error?: {
-    code: string;
-    message: string;
-    details?: any;
-  };
-  message?: string;
-  pagination?: PaginationMeta;
-}
-
-export interface PaginationMeta {
-  page: number;
-  limit: number;
-  totalPages: number;
-  totalItems: number;
-  hasNextPage: boolean;
-  hasPrevPage: boolean;
-}
-
 export interface ProductListResponse {
   items: Product[];
 }

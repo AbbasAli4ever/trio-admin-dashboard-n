@@ -52,14 +52,16 @@ export function CustomerMetricsChart({ data }: CustomerMetricsChartProps) {
               borderRadius: "8px",
               padding: "12px",
             }}
-            formatter={(value: number, name: string) => [
-              value,
-              name === "newCustomers"
-                ? "New Customers"
-                : name === "returningCustomers"
-                ? "Returning Customers"
-                : "Total Orders",
-            ]}
+            formatter={(value: number | string | undefined, name?: string) => {
+              const numericValue = typeof value === "number" ? value : Number(value ?? 0);
+              const label =
+                name === "newCustomers"
+                  ? "New Customers"
+                  : name === "returningCustomers"
+                  ? "Returning Customers"
+                  : "Total Orders";
+              return [numericValue, label];
+            }}
           />
           <Legend
             wrapperStyle={{ paddingTop: "20px" }}

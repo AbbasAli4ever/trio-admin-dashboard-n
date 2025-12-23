@@ -50,10 +50,18 @@ export function SectionPerformanceChart({ data }: SectionPerformanceChartProps) 
               borderRadius: "8px",
               padding: "12px",
             }}
-            formatter={(value: number, name: string) => [
-              name === "revenue" ? `Rs ${value.toLocaleString()}` : value,
-              name === "revenue" ? "Revenue" : name === "orders" ? "Orders" : "Customers",
-            ]}
+            formatter={(value?: number | string, name?: string) => {
+              const numericValue = typeof value === "number" ? value : Number(value ?? 0);
+              const displayValue =
+                name === "revenue" ? `Rs ${numericValue.toLocaleString()}` : numericValue;
+              const label =
+                name === "revenue"
+                  ? "Revenue"
+                  : name === "orders"
+                  ? "Orders"
+                  : "Customers";
+              return [displayValue, label];
+            }}
           />
           <Legend
             wrapperStyle={{ paddingTop: "20px" }}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Order } from "@/lib/data";
+import type { Order, PaymentStatus, FulfillmentStatus } from "@/lib/types/order";
 import {
   Table,
   TableBody,
@@ -17,6 +17,7 @@ import Link from "next/link";
 
 interface OrdersTableProps {
   orders: Order[];
+  loading?: boolean;
 }
 
 const sectionIcons = {
@@ -25,7 +26,11 @@ const sectionIcons = {
   books: { icon: BookOpen, color: "text-blue-600" },
 };
 
-function formatDate(date: Date): string {
+function formatDate(dateInput: string | Date): string {
+  const date = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
   const now = new Date();
   const diffMs = now.getTime() - date.getTime();
   const diffMins = Math.floor(diffMs / 60000);
@@ -38,33 +43,57 @@ function formatDate(date: Date): string {
     return `${diffHours} hour${diffHours > 1 ? "s" : ""} ago`;
   } else if (diffDays < 7) {
     return `${diffDays} day${diffDays > 1 ? "s" : ""} ago`;
-  } else {
-    return date.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
+  }
+
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function formatCurrency(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+    }).format(amount);
+  } catch {
+    return `${currency} ${amount.toFixed(2)}`;
   }
 }
 
-export function OrdersTable({ orders }: OrdersTableProps) {
+type SectionKey = keyof typeof sectionIcons;
+
+const normalizeSection = (section: Order["section"]): SectionKey => {
+  const lowercase = section.toLowerCase() as SectionKey;
+  if (sectionIcons[lowercase]) {
+    return lowercase;
+  }
+  return "cafe";
+};
+
+const toLowerPaymentStatus = (status: PaymentStatus): string => status.toLowerCase();
+const toLowerFulfillmentStatus = (status: FulfillmentStatus): string => status.toLowerCase();
+
+export function OrdersTable({ orders, loading }: OrdersTableProps) {
   const [localOrders, setLocalOrders] = useState(orders);
 
   const handleStatusChange = (orderId: string, type: "payment" | "fulfillment", newStatus: string) => {
+    const statusKey = type === "payment" ? "paymentStatus" : "fulfillmentStatus";
     setLocalOrders((prevOrders) =>
       prevOrders.map((order) =>
         order.id === orderId
           ? {
               ...order,
-              [type === "payment" ? "paymentStatus" : "fulfillmentStatus"]: newStatus,
-            }
+              [statusKey]: newStatus.toUpperCase(),
+            } as Order
           : order
       )
     );
     console.log(`Order ${orderId} ${type} status changed to: ${newStatus}`);
   };
 
-  // Update local orders when prop changes
   useEffect(() => {
     setLocalOrders(orders);
   }, [orders]);
@@ -88,7 +117,13 @@ export function OrdersTable({ orders }: OrdersTableProps) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {localOrders.length === 0 ? (
+          {loading ? (
+            <TableRow>
+              <TableCell colSpan={9} className="py-12 text-center text-gray-500">
+                Loading orders...
+              </TableCell>
+            </TableRow>
+          ) : localOrders.length === 0 ? (
             <TableRow>
               <TableCell colSpan={9} className="text-center py-12 text-gray-500">
                 <div className="flex flex-col items-center gap-3">
@@ -100,8 +135,17 @@ export function OrdersTable({ orders }: OrdersTableProps) {
             </TableRow>
           ) : (
             localOrders.map((order) => {
-              const SectionIcon = sectionIcons[order.section].icon;
-              const sectionColor = sectionIcons[order.section].color;
+              const sectionKey = normalizeSection(order.section);
+              const SectionIcon = sectionIcons[sectionKey].icon;
+              const sectionColor = sectionIcons[sectionKey].color;
+              const paymentStatus = toLowerPaymentStatus(order.paymentStatus);
+              const fulfillmentStatus = toLowerFulfillmentStatus(order.fulfillmentStatus);
+              const itemsCount = order.itemsCount ?? order.items?.length ?? 0;
+              const total =
+                typeof order.total === "number"
+                  ? formatCurrency(order.total, order.currency)
+                  : order.totalFormatted ?? order.total;
+              const sectionLabel = sectionKey.charAt(0).toUpperCase() + sectionKey.slice(1);
 
               return (
                 <TableRow key={order.id} className="cursor-pointer hover:bg-gray-50">
@@ -128,12 +172,12 @@ export function OrdersTable({ orders }: OrdersTableProps) {
                   <TableCell>
                     <div className="flex items-center gap-2">
                       <SectionIcon className={`w-4 h-4 ${sectionColor}`} strokeWidth={1.5} />
-                      <span className="text-sm text-gray-700 capitalize">{order.section}</span>
+                      <span className="text-sm text-gray-700 capitalize">{sectionLabel}</span>
                     </div>
                   </TableCell>
                   <TableCell>
                     <StatusDropdown
-                      currentStatus={order.paymentStatus}
+                      currentStatus={paymentStatus}
                       type="payment"
                       orderId={order.id}
                       onStatusChange={(id, status) => handleStatusChange(id, "payment", status)}
@@ -141,15 +185,15 @@ export function OrdersTable({ orders }: OrdersTableProps) {
                   </TableCell>
                   <TableCell>
                     <StatusDropdown
-                      currentStatus={order.fulfillmentStatus}
+                      currentStatus={fulfillmentStatus}
                       type="fulfillment"
                       orderId={order.id}
                       onStatusChange={(id, status) => handleStatusChange(id, "fulfillment", status)}
                     />
                   </TableCell>
-                  <TableCell className="text-gray-600">{order.items}</TableCell>
+                  <TableCell className="text-gray-600">{itemsCount}</TableCell>
                   <TableCell className="text-right font-medium text-gray-900">
-                    {order.total}
+                    {order.totalFormatted || total}
                   </TableCell>
                 </TableRow>
               );
