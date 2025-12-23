@@ -1,6 +1,6 @@
 export interface AuthTokens {
   accessToken: string;
-  refreshToken: string;
+  refreshToken: string; 
   expiresIn?: number;
   expiresAt?: number;
 }
