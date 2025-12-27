@@ -22,6 +22,14 @@ export class OrdersApi {
     return apiClient.get<ApiResponse<Order>>(`${this.basePath}/${id}`);
   }
 
+  async updateOrder(id: string, data: Partial<Order>): Promise<ApiResponse<Order>> {
+    return apiClient.put<ApiResponse<Order>>(`${this.basePath}/${id}`, data);
+  }
+
+  async deleteOrder(id: string): Promise<ApiResponse<void>> {
+    return apiClient.delete<ApiResponse<void>>(`${this.basePath}/${id}`);
+  }
+
   async getStats(params?: OrdersStatsQueryParams): Promise<ApiResponse<OrdersStatsResponse>> {
     const queryString = params ? this.buildQueryString(params) : "";
     const endpoint = `${this.basePath}/stats${queryString ? `?${queryString}` : ""}`;

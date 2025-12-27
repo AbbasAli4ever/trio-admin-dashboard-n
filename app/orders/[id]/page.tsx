@@ -1,42 +1,151 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { ArrowLeft, MoreHorizontal, ChevronDown } from "lucide-react";
+import { useParams, useRouter } from "next/navigation";
+import { ArrowLeft, Trash2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
-import { mockOrders } from "@/lib/data";
+import { ordersApi } from "@/lib/api/orders";
+import type { Order, PaymentStatus, FulfillmentStatus } from "@/lib/types/order";
 
 export default function OrderDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const orderId = params.id as string;
 
-  // For now, use the first order as sample data (will make dynamic later)
-  const order = mockOrders.find(o => o.id === orderId) || mockOrders[0];
+  const [order, setOrder] = useState<Order | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  const [paymentStatus, setPaymentStatus] = useState(order.paymentStatus);
-  const [fulfillmentStatus, setFulfillmentStatus] = useState(order.fulfillmentStatus);
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("PENDING");
+  const [fulfillmentStatus, setFulfillmentStatus] = useState<FulfillmentStatus>("UNFULFILLED");
+  const [notes, setNotes] = useState("");
+  const [tags, setTags] = useState("");
+
+  // Fetch order data on mount
+  useEffect(() => {
+    const fetchOrder = async () => {
+      try {
+        setIsLoading(true);
+        setError(null);
+        const response = await ordersApi.getOrder(orderId);
+
+        if (response.success && response.data) {
+          const orderData = response.data;
+          setOrder(orderData);
+          setPaymentStatus(orderData.paymentStatus);
+          setFulfillmentStatus(orderData.fulfillmentStatus);
+          setNotes(orderData.notes || "");
+          setTags(orderData.tags.join(", "));
+        } else {
+          setError("Failed to load order");
+        }
+      } catch (err) {
+        console.error("Error fetching order:", err);
+        setError(err instanceof Error ? err.message : "Failed to load order");
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchOrder();
+  }, [orderId]);
+
+  const handleSave = async () => {
+    if (!order) return;
+
+    try {
+      setIsSaving(true);
+      const response = await ordersApi.updateOrder(orderId, {
+        paymentStatus,
+        fulfillmentStatus,
+        notes,
+        tags: tags.split(",").map(t => t.trim()).filter(Boolean),
+      });
+
+      if (response.success && response.data) {
+        setOrder(response.data);
+        alert("Order updated successfully!");
+      } else {
+        throw new Error("Failed to update order");
+      }
+    } catch (err) {
+      console.error("Error saving order:", err);
+      alert(err instanceof Error ? err.message : "Failed to save order");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!order) return;
+
+    const confirmed = confirm(
+      `Are you sure you want to delete order ${order.orderNumber}? This action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setIsDeleting(true);
+      await ordersApi.deleteOrder(orderId);
+
+      alert("Order deleted successfully!");
+      router.push("/orders");
+    } catch (err) {
+      console.error("Error deleting order:", err);
+      alert(err instanceof Error ? err.message : "Failed to delete order");
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   const paymentOptions = [
-    { value: "paid", label: "Paid" },
-    { value: "pending", label: "Pending" },
-    { value: "refunded", label: "Refunded" },
-    { value: "failed", label: "Failed" },
+    { value: "PAID", label: "Paid" },
+    { value: "PENDING", label: "Pending" },
+    { value: "REFUNDED", label: "Refunded" },
+    { value: "FAILED", label: "Failed" },
   ];
 
   const fulfillmentOptions = [
-    { value: "fulfilled", label: "Fulfilled" },
-    { value: "unfulfilled", label: "Unfulfilled" },
-    { value: "partial", label: "Partial" },
-    { value: "scheduled", label: "Scheduled" },
+    { value: "FULFILLED", label: "Fulfilled" },
+    { value: "UNFULFILLED", label: "Unfulfilled" },
+    { value: "PARTIAL", label: "Partial" },
+    { value: "SCHEDULED", label: "Scheduled" },
   ];
 
   const sectionOptions = [
-    { value: "cafe", label: "Cafe" },
-    { value: "flowers", label: "Flowers" },
-    { value: "books", label: "Books" },
+    { value: "CAFE", label: "Cafe" },
+    { value: "FLOWERS", label: "Flowers" },
+    { value: "BOOKS", label: "Books" },
   ];
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-gray-900 mx-auto"></div>
+          <p className="mt-4 text-gray-600">Loading order...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !order) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <p className="text-red-600 mb-4">{error || "Order not found"}</p>
+          <Link href="/orders">
+            <Button>Back to Orders</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -57,19 +166,23 @@ export default function OrderDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" className="bg-transparent border-gray-600 text-gray-300 hover:bg-[#303030]">
-              Duplicate
+            <Button
+              onClick={handleSave}
+              disabled={isSaving}
+              className="bg-blue-600 text-white hover:bg-blue-700 border-0"
+            >
+              <Save className="w-4 h-4 mr-2" />
+              {isSaving ? "Saving..." : "Save"}
             </Button>
-            <Button variant="outline" className="bg-transparent border-gray-600 text-gray-300 hover:bg-[#303030]">
-              Preview
+            <Button
+              onClick={handleDelete}
+              disabled={isDeleting}
+              variant="outline"
+              className="bg-transparent border-red-600 text-red-400 hover:bg-red-600 hover:text-white"
+            >
+              <Trash2 className="w-4 h-4 mr-2" />
+              {isDeleting ? "Deleting..." : "Delete"}
             </Button>
-            <Button variant="outline" className="bg-transparent border-gray-600 text-gray-300 hover:bg-[#303030]">
-              Share
-              <ChevronDown className="w-4 h-4 ml-1" />
-            </Button>
-            <button className="p-2 hover:bg-[#303030] rounded transition-colors">
-              <MoreHorizontal className="w-5 h-5 text-gray-300" />
-            </button>
           </div>
         </div>
       </div>
@@ -117,14 +230,18 @@ export default function OrderDetailPage() {
             <div className="bg-white rounded-lg border border-gray-200 p-6">
               <h2 className="text-base font-semibold text-gray-900 mb-4">Products</h2>
               <div className="space-y-3">
-                <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-md">
-                  <div className="w-12 h-12 bg-gray-200 rounded"></div>
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-gray-900">Sample Product</p>
-                    <p className="text-xs text-gray-500">Quantity: {order.items}</p>
+                {order.items.map((item) => (
+                  <div key={item.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-md">
+                    <div className="w-12 h-12 bg-gray-200 rounded"></div>
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-gray-900">{item.productName}</p>
+                      <p className="text-xs text-gray-500">SKU: {item.sku} • Quantity: {item.quantity}</p>
+                    </div>
+                    <div className="text-sm font-medium text-gray-900">
+                      {order.currency} {item.total.toLocaleString()}
+                    </div>
                   </div>
-                  <div className="text-sm font-medium text-gray-900">{order.total}</div>
-                </div>
+                ))}
               </div>
             </div>
 
@@ -134,83 +251,111 @@ export default function OrderDetailPage() {
               <div className="space-y-3">
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-600">Subtotal</span>
-                  <span className="text-gray-900">{order.total}</span>
+                  <span className="text-gray-900">{order.currency} {order.subtotal.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">Tax (18%)</span>
-                  <span className="text-gray-900">Rs 0</span>
+                  <span className="text-gray-600">Tax</span>
+                  <span className="text-gray-900">{order.currency} {order.tax.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-600">Discount</span>
+                  <span className="text-gray-900">-{order.currency} {order.discount.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-600">Shipping</span>
-                  <span className="text-gray-900">Rs 0</span>
+                  <span className="text-gray-900">{order.currency} {order.shippingCost.toLocaleString()}</span>
                 </div>
                 <div className="border-t border-gray-200 pt-3 flex justify-between text-base font-semibold">
                   <span className="text-gray-900">Total</span>
-                  <span className="text-gray-900">{order.total}</span>
+                  <span className="text-gray-900">{order.currency} {order.total.toLocaleString()}</span>
                 </div>
               </div>
             </div>
 
             {/* Shipping Address */}
-            <div className="bg-white rounded-lg border border-gray-200 p-6">
-              <h2 className="text-base font-semibold text-gray-900 mb-4">Shipping Address</h2>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">First Name</label>
-                  <input
-                    type="text"
-                    value={order.customer.name.split(' ')[0]}
-                    readOnly
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Last Name</label>
-                  <input
-                    type="text"
-                    value={order.customer.name.split(' ')[1] || ''}
-                    readOnly
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
-                  />
-                </div>
-                <div className="col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
-                  <input
-                    type="text"
-                    value="123 Main Street, Gulberg"
-                    readOnly
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">City</label>
-                  <input
-                    type="text"
-                    value="Lahore"
-                    readOnly
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">State/Province</label>
-                  <input
-                    type="text"
-                    value="Punjab"
-                    readOnly
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Postal Code</label>
-                  <input
-                    type="text"
-                    value="54000"
-                    readOnly
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
-                  />
+            {order.shippingAddress && (
+              <div className="bg-white rounded-lg border border-gray-200 p-6">
+                <h2 className="text-base font-semibold text-gray-900 mb-4">Shipping Address</h2>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
+                    <input
+                      type="text"
+                      value={order.shippingAddress.fullName}
+                      readOnly
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+                    <input
+                      type="text"
+                      value={order.shippingAddress.phone}
+                      readOnly
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
+                    />
+                  </div>
+                  {order.shippingAddress.email && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                      <input
+                        type="text"
+                        value={order.shippingAddress.email}
+                        readOnly
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
+                      />
+                    </div>
+                  )}
+                  <div className="col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
+                    <input
+                      type="text"
+                      value={order.shippingAddress.address}
+                      readOnly
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">City</label>
+                    <input
+                      type="text"
+                      value={order.shippingAddress.city}
+                      readOnly
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">State/Province</label>
+                    <input
+                      type="text"
+                      value={order.shippingAddress.state}
+                      readOnly
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Postal Code</label>
+                    <input
+                      type="text"
+                      value={order.shippingAddress.postalCode}
+                      readOnly
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
+                    />
+                  </div>
+                  {order.shippingAddress.country && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Country</label>
+                      <input
+                        type="text"
+                        value={order.shippingAddress.country}
+                        readOnly
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Right Column - 1/3 */}
@@ -250,7 +395,7 @@ export default function OrderDetailPage() {
               <Select
                 options={paymentOptions}
                 value={paymentStatus}
-                onChange={(e) => setPaymentStatus(e.target.value as "paid" | "pending" | "refunded" | "failed")}
+                onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
                 className="w-full"
               />
             </div>
@@ -261,7 +406,7 @@ export default function OrderDetailPage() {
               <Select
                 options={fulfillmentOptions}
                 value={fulfillmentStatus}
-                onChange={(e) => setFulfillmentStatus(e.target.value as "fulfilled" | "unfulfilled" | "partial" | "scheduled")}
+                onChange={(e) => setFulfillmentStatus(e.target.value as FulfillmentStatus)}
                 className="w-full"
               />
             </div>
@@ -273,7 +418,8 @@ export default function OrderDetailPage() {
                 rows={4}
                 placeholder="Add notes about this order..."
                 className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                defaultValue=""
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
               />
             </div>
 
@@ -282,8 +428,10 @@ export default function OrderDetailPage() {
               <h2 className="text-base font-semibold text-gray-900 mb-4">Tags</h2>
               <input
                 type="text"
-                placeholder="Add tags..."
+                placeholder="Add tags (comma separated)..."
                 className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                value={tags}
+                onChange={(e) => setTags(e.target.value)}
               />
             </div>
           </div>
