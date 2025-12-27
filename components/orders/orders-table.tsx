@@ -74,7 +74,7 @@ const normalizeSection = (section: Order["section"]): SectionKey => {
 };
 
 const toLowerPaymentStatus = (status: PaymentStatus): string => status.toLowerCase();
-const toLowerFulfillmentStatus = (status: FulfillmentStatus): string => status.toLowerCase();
+const toLowerFulfillmentStatus = (status: FulfillmentStatus): string => `${status}`.toLowerCase();
 
 export function OrdersTable({ orders, loading }: OrdersTableProps) {
   const [localOrders, setLocalOrders] = useState(orders);
