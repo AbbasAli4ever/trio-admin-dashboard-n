@@ -2,32 +2,24 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { PAYMENT_STATUS_STYLES, ORDER_STATUS_STYLES } from "@/lib/constants/order";
 
 interface StatusDropdownProps {
   currentStatus: string;
-  type: "payment" | "fulfillment";
+  type: "payment" | "order";
   orderId: string;
   onStatusChange?: (orderId: string, newStatus: string) => void;
 }
 
-const paymentStatuses = [
-  { value: "paid", label: "Paid", class: "bg-green-50 text-green-700 border-green-200" },
-  { value: "pending", label: "Pending", class: "bg-yellow-50 text-yellow-700 border-yellow-200" },
-  { value: "refunded", label: "Refunded", class: "bg-gray-50 text-gray-700 border-gray-200" },
-  { value: "failed", label: "Failed", class: "bg-red-50 text-red-700 border-red-200" },
-];
-
-const fulfillmentStatuses = [
-  { value: "fulfilled", label: "Fulfilled", class: "bg-green-50 text-green-700 border-green-200" },
-  { value: "unfulfilled", label: "Unfulfilled", class: "bg-gray-50 text-gray-700 border-gray-200" },
-  { value: "partial", label: "Partial", class: "bg-blue-50 text-blue-700 border-blue-200" },
-  { value: "scheduled", label: "Scheduled", class: "bg-purple-50 text-purple-700 border-purple-200" },
-];
-
 export function StatusDropdown({ currentStatus, type, orderId, onStatusChange }: StatusDropdownProps) {
   const [status, setStatus] = useState(currentStatus);
 
-  const statuses = type === "payment" ? paymentStatuses : fulfillmentStatuses;
+  const statusStyles = type === "payment" ? PAYMENT_STATUS_STYLES : ORDER_STATUS_STYLES;
+  const statuses = Object.entries(statusStyles).map(([value, { label, class: className }]) => ({
+    value,
+    label,
+    class: className,
+  }));
   const currentStatusData = statuses.find((s) => s.value === status);
 
   const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {

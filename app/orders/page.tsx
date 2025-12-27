@@ -12,9 +12,10 @@ import type {
   OrdersPagination,
   OrdersStatsResponse,
   PaymentStatus,
-  FulfillmentStatus,
+  OrderStatus,
   OrderQueryParams,
 } from "@/lib/types/order";
+import { PAYMENT_FILTER_OPTIONS, ORDER_FILTER_OPTIONS } from "@/lib/constants/order";
 import {
   ShoppingCart,
   Search,
@@ -24,8 +25,8 @@ import {
 } from "lucide-react";
 
 type PaymentFilterValue = "all" | Lowercase<PaymentStatus>;
-type FulfillmentFilterValue = "all" | Lowercase<FulfillmentStatus>;
-const PAGE_SIZE = 20;
+type OrderFilterValue = "all" | Lowercase<OrderStatus>;
+const PAGE_SIZE = 10;
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -33,7 +34,7 @@ export default function OrdersPage() {
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState("");
   const [paymentFilter, setPaymentFilter] = useState<PaymentFilterValue>("all");
-  const [fulfillmentFilter, setFulfillmentFilter] = useState<FulfillmentFilterValue>("all");
+  const [orderFilter, setOrderFilter] = useState<OrderFilterValue>("all");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stats, setStats] = useState<OrdersStatsResponse | null>(null);
@@ -57,8 +58,8 @@ export default function OrdersPage() {
       params.paymentStatus = paymentFilter.toUpperCase() as PaymentStatus;
     }
 
-    if (fulfillmentFilter !== "all") {
-      params.fulfillmentStatus = fulfillmentFilter.toUpperCase() as FulfillmentStatus;
+    if (orderFilter !== "all") {
+      params.orderStatus = orderFilter.toUpperCase() as OrderStatus;
     }
 
     return params;
@@ -92,7 +93,7 @@ export default function OrdersPage() {
     return () => {
       isMounted = false;
     };
-  }, [page, searchQuery, paymentFilter, fulfillmentFilter]);
+  }, [page, searchQuery, paymentFilter, orderFilter]);
 
   useEffect(() => {
     let isMounted = true;
@@ -126,26 +127,10 @@ export default function OrdersPage() {
     stats?.overview.totalOrders ?? pagination?.totalOrders ?? orders.length;
   const paidOrders =
     stats?.paymentStatus?.PAID ?? orders.filter((o) => o.paymentStatus === "PAID").length;
-  const fulfilledOrders =
-    stats?.fulfillmentStatus?.FULFILLED ?? orders.filter((o) => o.fulfillmentStatus === "FULFILLED").length;
+  const deliveredOrders =
+    stats?.orderStatus?.DELIVERED ?? orders.filter((o) => o.orderStatus === "DELIVERED").length;
   const pendingOrders =
     stats?.paymentStatus?.PENDING ?? orders.filter((o) => o.paymentStatus === "PENDING").length;
-
-  const paymentOptions = [
-    { value: "all", label: "All Payments" },
-    { value: "paid", label: "Paid" },
-    { value: "pending", label: "Pending" },
-    { value: "refunded", label: "Refunded" },
-    { value: "failed", label: "Failed" },
-  ];
-
-  const fulfillmentOptions = [
-    { value: "all", label: "All Fulfillments" },
-    { value: "fulfilled", label: "Fulfilled" },
-    { value: "unfulfilled", label: "Unfulfilled" },
-    { value: "partial", label: "Partial" },
-    { value: "scheduled", label: "Scheduled" },
-  ];
 
   const handleExport = async () => {
     try {
@@ -221,9 +206,9 @@ export default function OrdersPage() {
           </p>
         </div>
         <div className="bg-white rounded-lg border border-gray-200 p-4">
-          <p className="text-sm text-gray-600 mb-1">Fulfilled</p>
+          <p className="text-sm text-gray-600 mb-1">Delivered</p>
           <p className="text-2xl font-semibold text-blue-600">
-            {statsLoading ? "..." : fulfilledOrders}
+            {statsLoading ? "..." : deliveredOrders}
           </p>
         </div>
         <div className="bg-white rounded-lg border border-gray-200 p-4">
@@ -255,7 +240,7 @@ export default function OrdersPage() {
         </div>
 
         <Select
-          options={paymentOptions}
+          options={PAYMENT_FILTER_OPTIONS}
           value={paymentFilter}
           onChange={(e) => {
             setPaymentFilter(e.target.value as PaymentFilterValue);
@@ -264,10 +249,10 @@ export default function OrdersPage() {
         />
 
         <Select
-          options={fulfillmentOptions}
-          value={fulfillmentFilter}
+          options={ORDER_FILTER_OPTIONS}
+          value={orderFilter}
           onChange={(e) => {
-            setFulfillmentFilter(e.target.value as FulfillmentFilterValue);
+            setOrderFilter(e.target.value as OrderFilterValue);
             setPage(1);
           }}
         />

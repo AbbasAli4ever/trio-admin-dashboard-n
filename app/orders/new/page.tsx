@@ -6,145 +6,278 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ArrowLeft, Plus, X, Search } from "lucide-react";
+import { PAYMENT_STATUS_OPTIONS, ORDER_STATUS_OPTIONS, SECTION_OPTIONS } from "@/lib/constants/order";
+import { ProductSearchInput, type SelectedProduct } from "@/components/orders/product-search-input";
+import { CustomerSearchInput, type SelectedCustomer } from "@/components/orders/customer-search-input";
+import type { CustomerAddress } from "@/lib/types/customer";
+import { ordersApi } from "@/lib/api/orders";
 
 interface OrderItem {
-  product: string;
+  productId: string | null;
+  productName: string;
+  sku: string;
+  variantId?: string;
   quantity: number;
-  price: string;
+  price: number;
+  total: number;
+  stockAvailable: number;
+  section: string;
+  searchQuery: string;
 }
 
 export default function NewOrderPage() {
   const router = useRouter();
 
-  const [items, setItems] = useState<OrderItem[]>([{ product: "", quantity: 1, price: "" }]);
+  const [items, setItems] = useState<OrderItem[]>([{
+    productId: null,
+    productName: "",
+    sku: "",
+    quantity: 1,
+    price: 0,
+    total: 0,
+    stockAvailable: 0,
+    section: "",
+    searchQuery: "",
+  }]);
+  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [customerSearchQuery, setCustomerSearchQuery] = useState("");
+  const [isGuest, setIsGuest] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [customerAddresses, setCustomerAddresses] = useState<CustomerAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>("");
 
   // Shipping address
-  const [shippingFirstName, setShippingFirstName] = useState("");
-  const [shippingLastName, setShippingLastName] = useState("");
+  const [shippingFullName, setShippingFullName] = useState("");
+  const [shippingPhone, setShippingPhone] = useState("");
+  const [shippingEmail, setShippingEmail] = useState("");
   const [shippingAddress, setShippingAddress] = useState("");
   const [shippingCity, setShippingCity] = useState("");
   const [shippingState, setShippingState] = useState("");
   const [shippingZip, setShippingZip] = useState("");
 
   // Order details
-  const [section, setSection] = useState("cafe");
+  const [section, setSection] = useState("CAFE");
   const [orderDate, setOrderDate] = useState(new Date().toISOString().split("T")[0]);
-  const [paymentStatus, setPaymentStatus] = useState("pending");
-  const [fulfillmentStatus, setFulfillmentStatus] = useState("unfulfilled");
+  const [paymentStatus, setPaymentStatus] = useState("PENDING");
+  const [orderStatus, setOrderStatus] = useState("PENDING");
   const [notes, setNotes] = useState("");
   const [tags, setTags] = useState("");
 
   // Payment details
-  const [subtotal, setSubtotal] = useState("0");
   const [tax, setTax] = useState("0");
+  const [discount, setDiscount] = useState("0");
   const [shipping, setShipping] = useState("0");
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Auto-calculate subtotal from items
+  const subtotal = useMemo(() => {
+    const sum = items.reduce((acc, item) => {
+      if (item.productId && item.quantity && item.price) {
+        return acc + (item.price * item.quantity);
+      }
+      return acc;
+    }, 0);
+    return sum.toFixed(2);
+  }, [items]);
 
   // Calculate total
   const total = useMemo(() => {
     const subtotalNum = parseFloat(subtotal) || 0;
     const taxNum = parseFloat(tax) || 0;
+    const discountNum = parseFloat(discount) || 0;
     const shippingNum = parseFloat(shipping) || 0;
-    return (subtotalNum + taxNum + shippingNum).toFixed(2);
-  }, [subtotal, tax, shipping]);
+    return (subtotalNum + taxNum - discountNum + shippingNum).toFixed(2);
+  }, [subtotal, tax, discount, shipping]);
 
   const addItem = () => {
-    setItems([...items, { product: "", quantity: 1, price: "" }]);
+    setItems([...items, {
+      productId: null,
+      productName: "",
+      sku: "",
+      quantity: 1,
+      price: 0,
+      total: 0,
+      stockAvailable: 0,
+      section: "",
+      searchQuery: "",
+    }]);
   };
 
   const removeItem = (index: number) => {
     setItems(items.filter((_, i) => i !== index));
   };
 
-  const updateItem = (index: number, field: keyof OrderItem, value: string | number) => {
+  const updateItemWithProduct = (index: number, product: SelectedProduct) => {
+    const newItems = [...items];
+    newItems[index] = {
+      ...newItems[index],
+      productId: product.productId,
+      productName: product.productName,
+      sku: product.sku,
+      price: product.price,
+      stockAvailable: product.stockAvailable,
+      section: product.section,
+      searchQuery: product.productName,
+      total: product.price * newItems[index].quantity,
+    };
+    setItems(newItems);
+  };
+
+  const updateItem = (index: number, field: keyof OrderItem, value: any) => {
     const newItems = [...items];
     newItems[index] = { ...newItems[index], [field]: value };
+
+    // Auto-calculate total when quantity changes
+    if (field === "quantity" && newItems[index].price) {
+      newItems[index].total = newItems[index].price * value;
+    }
+
     setItems(newItems);
+  };
+
+  const handleCustomerSelect = (customer: SelectedCustomer) => {
+    setCustomerId(customer.customerId);
+    setIsGuest(customer.isGuest);
+    setCustomerSearchQuery(customer.customerName || "");
+    setCustomerName(customer.customerName || "");
+    setCustomerEmail(customer.customerEmail || "");
+    setCustomerPhone(customer.customerPhone || "");
+    setCustomerAddresses(customer.addresses || []);
+
+    // Auto-select default address if available
+    const defaultAddress = customer.addresses?.find(addr => addr.isDefault);
+    if (defaultAddress) {
+      setSelectedAddressId(defaultAddress.id);
+      handleAddressSelect(defaultAddress.id, customer.addresses || []);
+    } else if (customer.addresses && customer.addresses.length > 0) {
+      setSelectedAddressId(customer.addresses[0].id);
+      handleAddressSelect(customer.addresses[0].id, customer.addresses);
+    } else {
+      // Clear shipping fields if no addresses
+      setShippingFullName("");
+      setShippingPhone("");
+      setShippingEmail("");
+      setShippingAddress("");
+      setShippingCity("");
+      setShippingState("");
+      setShippingZip("");
+    }
+  };
+
+  const handleAddressSelect = (addressId: string, addresses: CustomerAddress[]) => {
+    const address = addresses.find(addr => addr.id === addressId);
+    if (address) {
+      const fullName = `${address.firstName} ${address.lastName}`.trim();
+      const fullAddress = address.addressLine2
+        ? `${address.addressLine1}, ${address.addressLine2}`
+        : address.addressLine1;
+
+      setShippingFullName(fullName || "");
+      setShippingPhone(address.phone || "");
+      setShippingEmail(""); // Address doesn't have email, keep it empty
+      setShippingAddress(fullAddress || "");
+      setShippingCity(address.city || "");
+      setShippingState(address.state || "");
+      setShippingZip(address.postalCode || "");
+    }
   };
 
   const validate = () => {
     const newErrors: Record<string, string> = {};
 
-    if (!customerName.trim()) {
-      newErrors.customerName = "Customer name is required";
+    // Customer validation
+    if (!customerId && !isGuest) {
+      newErrors.customer = "Please select a customer or choose guest checkout";
     }
 
-    if (!customerEmail.trim()) {
-      newErrors.customerEmail = "Customer email is required";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
-      newErrors.customerEmail = "Invalid email address";
+    if (isGuest || customerId) {
+      if (!customerEmail.trim()) {
+        newErrors.customerEmail = "Customer email is required";
+      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+        newErrors.customerEmail = "Invalid email address";
+      }
+
+      if (isGuest && !customerPhone.trim()) {
+        newErrors.customerPhone = "Phone is required for guest checkout";
+      }
     }
 
     if (items.length === 0) {
       newErrors.items = "At least one product is required";
     }
 
-    if (items.some(item => !item.product.trim())) {
-      newErrors.items = "All products must be selected";
+    if (items.some(item => !item.productId)) {
+      newErrors.items = "All products must be selected from search";
+    }
+
+    if (items.some(item => item.productId && item.quantity > item.stockAvailable)) {
+      newErrors.items = "Quantity exceeds available stock for some items";
     }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!validate()) {
       alert("Please fill in all required fields");
       return;
     }
 
-    // Create order object
+    setIsSaving(true);
+
+    // Create order object matching the API format
     const orderData = {
       customer: {
         name: customerName,
         email: customerEmail,
         phone: customerPhone,
       },
-      shipping: {
-        firstName: shippingFirstName,
-        lastName: shippingLastName,
+      items: items.map(item => ({
+        productId: item.productId!,
+        quantity: item.quantity,
+      })),
+      shippingAddress: {
+        fullName: shippingFullName,
+        phone: shippingPhone,
         address: shippingAddress,
         city: shippingCity,
         state: shippingState,
-        zip: shippingZip,
+        postalCode: shippingZip,
+        country: "Pakistan",
       },
-      items: items.map(item => ({
-        product: item.product,
-        quantity: item.quantity,
-        price: parseFloat(item.price) || 0,
-      })),
-      section,
-      orderDate,
-      paymentStatus,
-      fulfillmentStatus,
-      subtotal: parseFloat(subtotal) || 0,
-      tax: parseFloat(tax) || 0,
-      shippingCost: parseFloat(shipping) || 0,
-      total: parseFloat(total),
       notes,
-      tags: tags.split(",").map(t => t.trim()).filter(Boolean),
-      createdAt: new Date().toISOString(),
+      paymentMethod: "card",
     };
 
-    // In a real app, this would make an API call
-    console.log("Creating order:", orderData);
+    try {
+      const response = await ordersApi.createOrder(orderData);
 
-    // Show success message
-    alert("Order created successfully!");
-
-    // Redirect to orders page
-    router.push("/orders");
+      if (response.success) {
+        alert("Order created successfully!");
+        router.push("/orders");
+      } else {
+        alert(response.error || "Failed to create order");
+      }
+    } catch (err) {
+      console.error("Error creating order:", err);
+      alert(err instanceof Error ? err.message : "Failed to create order");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleDiscard = () => {
     if (
-      customerName ||
+      customerId ||
+      isGuest ||
+      customerSearchQuery ||
       customerEmail ||
-      items.some(item => item.product || item.price) ||
+      items.some(item => item.productId || item.searchQuery) ||
       notes ||
       tags
     ) {
@@ -156,25 +289,6 @@ export default function NewOrderPage() {
     }
   };
 
-  const sectionOptions = [
-    { value: "cafe", label: "Cafe" },
-    { value: "flowers", label: "Flowers" },
-    { value: "books", label: "Books" },
-  ];
-
-  const paymentOptions = [
-    { value: "pending", label: "Pending" },
-    { value: "paid", label: "Paid" },
-    { value: "refunded", label: "Refunded" },
-    { value: "failed", label: "Failed" },
-  ];
-
-  const fulfillmentOptions = [
-    { value: "unfulfilled", label: "Unfulfilled" },
-    { value: "fulfilled", label: "Fulfilled" },
-    { value: "partial", label: "Partial" },
-    { value: "scheduled", label: "Scheduled" },
-  ];
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -198,7 +312,9 @@ export default function NewOrderPage() {
             >
               Discard
             </Button>
-            <Button onClick={handleSave}>Save</Button>
+            <Button onClick={handleSave} disabled={isSaving}>
+              {isSaving ? "Saving..." : "Save"}
+            </Button>
           </div>
         </div>
       </div>
@@ -216,57 +332,83 @@ export default function NewOrderPage() {
               <div className="p-5 space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                    Customer name <span className="text-red-500">*</span>
+                    Search Customer <span className="text-red-500">*</span>
                   </label>
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <Input
-                      placeholder="Search or create customer"
-                      className={`pl-10 ${errors.customerName ? "border-red-500" : ""}`}
-                      value={customerName}
-                      onChange={(e) => {
-                        setCustomerName(e.target.value);
-                        if (errors.customerName) {
-                          setErrors(prev => ({ ...prev, customerName: "" }));
-                        }
-                      }}
-                    />
-                  </div>
-                  {errors.customerName && (
-                    <p className="text-xs text-red-500 mt-1">{errors.customerName}</p>
-                  )}
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                    Email <span className="text-red-500">*</span>
-                  </label>
-                  <Input
-                    type="email"
-                    placeholder="customer@example.com"
-                    className={errors.customerEmail ? "border-red-500" : ""}
-                    value={customerEmail}
-                    onChange={(e) => {
-                      setCustomerEmail(e.target.value);
-                      if (errors.customerEmail) {
-                        setErrors(prev => ({ ...prev, customerEmail: "" }));
+                  <CustomerSearchInput
+                    value={customerSearchQuery}
+                    customerId={customerId}
+                    isGuest={isGuest}
+                    onCustomerSelect={handleCustomerSelect}
+                    onSearchQueryChange={(query) => {
+                      setCustomerSearchQuery(query);
+                      if (errors.customer) {
+                        setErrors(prev => ({ ...prev, customer: "" }));
                       }
                     }}
                   />
-                  {errors.customerEmail && (
-                    <p className="text-xs text-red-500 mt-1">{errors.customerEmail}</p>
+                  {errors.customer && (
+                    <p className="text-xs text-red-500 mt-1">{errors.customer}</p>
                   )}
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                    Phone
-                  </label>
-                  <Input
-                    type="tel"
-                    placeholder="+92 300 0000000"
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                  />
-                </div>
+                {(customerId || isGuest) && (
+                  <>
+                    {isGuest && (
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                          Name
+                        </label>
+                        <Input
+                          type="text"
+                          placeholder="Guest customer name"
+                          value={customerName}
+                          onChange={(e) => setCustomerName(e.target.value)}
+                        />
+                      </div>
+                    )}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                        Email <span className="text-red-500">*</span>
+                      </label>
+                      <Input
+                        type="email"
+                        placeholder="customer@example.com"
+                        className={errors.customerEmail ? "border-red-500" : ""}
+                        value={customerEmail}
+                        onChange={(e) => {
+                          setCustomerEmail(e.target.value);
+                          if (errors.customerEmail) {
+                            setErrors(prev => ({ ...prev, customerEmail: "" }));
+                          }
+                        }}
+                        disabled={!isGuest}
+                      />
+                      {errors.customerEmail && (
+                        <p className="text-xs text-red-500 mt-1">{errors.customerEmail}</p>
+                      )}
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                        Phone {isGuest && <span className="text-red-500">*</span>}
+                      </label>
+                      <Input
+                        type="tel"
+                        placeholder="+92 300 0000000"
+                        className={errors.customerPhone ? "border-red-500" : ""}
+                        value={customerPhone}
+                        onChange={(e) => {
+                          setCustomerPhone(e.target.value);
+                          if (errors.customerPhone) {
+                            setErrors(prev => ({ ...prev, customerPhone: "" }));
+                          }
+                        }}
+                        disabled={!isGuest}
+                      />
+                      {errors.customerPhone && (
+                        <p className="text-xs text-red-500 mt-1">{errors.customerPhone}</p>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             </div>
 
@@ -277,37 +419,56 @@ export default function NewOrderPage() {
               </div>
               <div className="p-5 space-y-3">
                 {items.map((item, index) => (
-                  <div key={index} className="flex gap-3 items-start">
-                    <div className="flex-1">
-                      <Input
-                        placeholder="Search products"
-                        value={item.product}
-                        onChange={(e) => updateItem(index, "product", e.target.value)}
+                  <div key={index}>
+                    <div className="flex gap-3 items-start">
+                      <ProductSearchInput
+                        value={item.searchQuery}
+                        productId={item.productId}
+                        onProductSelect={(product) => updateItemWithProduct(index, product)}
+                        onSearchQueryChange={(query) => updateItem(index, "searchQuery", query)}
                       />
+                      <div className="w-24">
+                        <Input
+                          type="number"
+                          value={item.quantity}
+                          onChange={(e) => updateItem(index, "quantity", parseInt(e.target.value) || 1)}
+                          min="1"
+                          disabled={!item.productId}
+                          placeholder="Qty"
+                        />
+                      </div>
+                      <div className="w-32">
+                        <Input
+                          type="text"
+                          value={item.price ? `Rs ${item.price.toLocaleString()}` : ""}
+                          disabled={true}
+                          className="bg-gray-50"
+                          placeholder="Rs 0"
+                        />
+                      </div>
+                      {items.length > 1 && (
+                        <button
+                          onClick={() => removeItem(index)}
+                          className="p-2 hover:bg-gray-100 rounded transition-colors flex-shrink-0"
+                        >
+                          <X className="w-4 h-4 text-gray-600" />
+                        </button>
+                      )}
                     </div>
-                    <div className="w-24">
-                      <Input
-                        type="number"
-                        value={item.quantity}
-                        onChange={(e) => updateItem(index, "quantity", parseInt(e.target.value) || 1)}
-                        min="1"
-                      />
-                    </div>
-                    <div className="w-32">
-                      <Input
-                        type="text"
-                        placeholder="Rs 0"
-                        value={item.price}
-                        onChange={(e) => updateItem(index, "price", e.target.value)}
-                      />
-                    </div>
-                    {items.length > 1 && (
-                      <button
-                        onClick={() => removeItem(index)}
-                        className="p-2 hover:bg-gray-100 rounded transition-colors"
-                      >
-                        <X className="w-4 h-4 text-gray-600" />
-                      </button>
+                    {item.productId && item.stockAvailable > 0 && (
+                      <div className="flex gap-3 mt-1 ml-1">
+                        <p className="text-xs text-gray-600">
+                          SKU: {item.sku}
+                        </p>
+                        <p className="text-xs text-gray-400">•</p>
+                        <p className="text-xs text-gray-600">
+                          Stock: {item.stockAvailable} available
+                        </p>
+                        <p className="text-xs text-gray-400">•</p>
+                        <p className="text-xs text-gray-600 capitalize">
+                          {item.section.toLowerCase()}
+                        </p>
+                      </div>
                     )}
                   </div>
                 ))}
@@ -338,19 +499,36 @@ export default function NewOrderPage() {
                   <Input
                     type="text"
                     placeholder="Rs 0"
-                    value={subtotal}
-                    onChange={(e) => setSubtotal(e.target.value)}
+                    value={`Rs ${parseFloat(subtotal).toLocaleString()}`}
+                    disabled
+                    className="bg-gray-50"
                   />
+                  <p className="text-xs text-gray-500 mt-1">Auto-calculated from products</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1.5">
                     Tax
                   </label>
                   <Input
-                    type="text"
-                    placeholder="Rs 0"
+                    type="number"
+                    placeholder="0"
                     value={tax}
                     onChange={(e) => setTax(e.target.value)}
+                    min="0"
+                    step="0.01"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Discount
+                  </label>
+                  <Input
+                    type="number"
+                    placeholder="0"
+                    value={discount}
+                    onChange={(e) => setDiscount(e.target.value)}
+                    min="0"
+                    step="0.01"
                   />
                 </div>
                 <div>
@@ -358,10 +536,12 @@ export default function NewOrderPage() {
                     Shipping
                   </label>
                   <Input
-                    type="text"
-                    placeholder="Rs 0"
+                    type="number"
+                    placeholder="0"
                     value={shipping}
                     onChange={(e) => setShipping(e.target.value)}
+                    min="0"
+                    step="0.01"
                   />
                 </div>
                 <div className="pt-3 border-t border-gray-200">
@@ -379,25 +559,79 @@ export default function NewOrderPage() {
                 <h2 className="text-base font-semibold text-gray-900">Shipping address</h2>
               </div>
               <div className="p-5 space-y-4">
+                {customerId && (
+                  <>
+                    {customerAddresses.length > 0 ? (
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                          Select Address
+                        </label>
+                        <select
+                          value={selectedAddressId}
+                          onChange={(e) => {
+                            setSelectedAddressId(e.target.value);
+                            handleAddressSelect(e.target.value, customerAddresses);
+                          }}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        >
+                          {customerAddresses.map(address => {
+                            const fullName = `${address.firstName} ${address.lastName}`.trim();
+                            const addressLine = address.addressLine2
+                              ? `${address.addressLine1}, ${address.addressLine2}`
+                              : address.addressLine1;
+                            return (
+                              <option key={address.id} value={address.id}>
+                                {fullName} - {addressLine}, {address.city}
+                                {address.isDefault ? " (Default)" : ""}
+                              </option>
+                            );
+                          })}
+                        </select>
+                        <p className="text-xs text-gray-500 mt-1">
+                          Customer has {customerAddresses.length} saved address{customerAddresses.length !== 1 ? "es" : ""}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="bg-blue-50 border border-blue-200 rounded-md p-3">
+                        <p className="text-sm text-blue-800">
+                          This customer has no saved addresses. Enter the shipping address below.
+                        </p>
+                      </div>
+                    )}
+                  </>
+                )}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Full Name
+                  </label>
+                  <Input
+                    placeholder="Full name"
+                    value={shippingFullName}
+                    onChange={(e) => setShippingFullName(e.target.value)}
+                    disabled={!isGuest && customerId !== null && customerAddresses.length > 0}
+                  />
+                </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                      First name
+                      Phone
                     </label>
                     <Input
-                      placeholder="First name"
-                      value={shippingFirstName}
-                      onChange={(e) => setShippingFirstName(e.target.value)}
+                      placeholder="Phone"
+                      value={shippingPhone}
+                      onChange={(e) => setShippingPhone(e.target.value)}
+                      disabled={!isGuest && customerId !== null && customerAddresses.length > 0}
                     />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                      Last name
+                      Email
                     </label>
                     <Input
-                      placeholder="Last name"
-                      value={shippingLastName}
-                      onChange={(e) => setShippingLastName(e.target.value)}
+                      placeholder="Email (optional)"
+                      value={shippingEmail}
+                      onChange={(e) => setShippingEmail(e.target.value)}
+                      disabled={!isGuest && customerId !== null && customerAddresses.length > 0}
                     />
                   </div>
                 </div>
@@ -409,6 +643,7 @@ export default function NewOrderPage() {
                     placeholder="Street address"
                     value={shippingAddress}
                     onChange={(e) => setShippingAddress(e.target.value)}
+                    disabled={!isGuest && customerId !== null && customerAddresses.length > 0}
                   />
                 </div>
                 <div className="grid grid-cols-3 gap-4">
@@ -420,6 +655,7 @@ export default function NewOrderPage() {
                       placeholder="City"
                       value={shippingCity}
                       onChange={(e) => setShippingCity(e.target.value)}
+                      disabled={!isGuest && customerId !== null && customerAddresses.length > 0}
                     />
                   </div>
                   <div>
@@ -430,16 +666,18 @@ export default function NewOrderPage() {
                       placeholder="State"
                       value={shippingState}
                       onChange={(e) => setShippingState(e.target.value)}
+                      disabled={!isGuest && customerId !== null && customerAddresses.length > 0}
                     />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                      ZIP code
+                      Postal Code
                     </label>
                     <Input
-                      placeholder="ZIP"
+                      placeholder="Postal Code"
                       value={shippingZip}
                       onChange={(e) => setShippingZip(e.target.value)}
+                      disabled={!isGuest && customerId !== null && customerAddresses.length > 0}
                     />
                   </div>
                 </div>
@@ -464,7 +702,7 @@ export default function NewOrderPage() {
                     onChange={(e) => setSection(e.target.value)}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
-                    {sectionOptions.map(option => (
+                    {SECTION_OPTIONS.map(option => (
                       <option key={option.value} value={option.value}>{option.label}</option>
                     ))}
                   </select>
@@ -493,25 +731,25 @@ export default function NewOrderPage() {
                   onChange={(e) => setPaymentStatus(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
-                  {paymentOptions.map(option => (
+                  {PAYMENT_STATUS_OPTIONS.map(option => (
                     <option key={option.value} value={option.value}>{option.label}</option>
                   ))}
                 </select>
               </div>
             </div>
 
-            {/* Fulfillment Status */}
+            {/* Order Status */}
             <div className="bg-white rounded-lg border border-gray-200">
               <div className="p-5 border-b border-gray-200">
-                <h2 className="text-base font-semibold text-gray-900">Fulfillment status</h2>
+                <h2 className="text-base font-semibold text-gray-900">Order status</h2>
               </div>
               <div className="p-5">
                 <select
-                  value={fulfillmentStatus}
-                  onChange={(e) => setFulfillmentStatus(e.target.value)}
+                  value={orderStatus}
+                  onChange={(e) => setOrderStatus(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
-                  {fulfillmentOptions.map(option => (
+                  {ORDER_STATUS_OPTIONS.map(option => (
                     <option key={option.value} value={option.value}>{option.label}</option>
                   ))}
                 </select>

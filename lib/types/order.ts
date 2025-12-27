@@ -1,6 +1,6 @@
 export type OrderSection = "CAFE" | "FLOWERS" | "BOOKS";
 export type PaymentStatus = "PENDING" | "PAID" | "FAILED" | "REFUNDED";
-export type FulfillmentStatus = "UNFULFILLED" | "FULFILLED" | "PARTIAL" | "SCHEDULED";
+export type OrderStatus = "PENDING" | "CONFIRMED" | "PREPARING" | "READY" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
 
 export interface OrderCustomer {
   id?: string;
@@ -39,7 +39,7 @@ export interface Order {
   date: string;
   section: OrderSection;
   paymentStatus: PaymentStatus;
-  fulfillmentStatus: FulfillmentStatus;
+  orderStatus: OrderStatus;
   paymentMethod?: string;
   items: OrderItem[];
   itemsCount: number;
@@ -87,7 +87,7 @@ export interface OrdersStatsResponse {
     averageOrderValue: number;
   };
   paymentStatus: Partial<Record<PaymentStatus, number>>;
-  fulfillmentStatus: Partial<Record<FulfillmentStatus, number>>;
+  orderStatus: Partial<Record<OrderStatus, number>>;
   bySection: OrdersStatsBySection;
 }
 
@@ -97,7 +97,7 @@ export interface OrderQueryParams {
   search?: string;
   section?: OrderSection;
   paymentStatus?: PaymentStatus;
-  fulfillmentStatus?: FulfillmentStatus;
+  orderStatus?: OrderStatus;
   customerId?: string;
   sortBy?: "orderDate" | "total" | "orderNumber" | "createdAt";
   sortOrder?: "asc" | "desc";
@@ -112,3 +112,26 @@ export interface OrdersStatsQueryParams {
 }
 
 export type OrdersExportParams = OrderQueryParams;
+
+export interface CreateOrderRequest {
+  customer: {
+    name: string;
+    email: string;
+    phone: string;
+  };
+  items: {
+    productId: string;
+    quantity: number;
+  }[];
+  shippingAddress: {
+    fullName: string;
+    phone: string;
+    address: string;
+    city: string;
+    state: string;
+    postalCode: string;
+    country: string;
+  };
+  notes?: string;
+  paymentMethod: string;
+}
