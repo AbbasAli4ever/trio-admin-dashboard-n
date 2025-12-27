@@ -7,6 +7,7 @@ import type {
   OrdersStatsResponse,
   OrdersStatsQueryParams,
   OrdersExportParams,
+  CreateOrderRequest,
 } from "../types/order";
 
 export class OrdersApi {
@@ -22,8 +23,12 @@ export class OrdersApi {
     return apiClient.get<ApiResponse<Order>>(`${this.basePath}/${id}`);
   }
 
+  async createOrder(data: CreateOrderRequest): Promise<ApiResponse<Order>> {
+    return apiClient.post<ApiResponse<Order>>(this.basePath, data);
+  }
+
   async updateOrder(id: string, data: Partial<Order>): Promise<ApiResponse<Order>> {
-    return apiClient.put<ApiResponse<Order>>(`${this.basePath}/${id}`, data);
+    return apiClient.patch<ApiResponse<Order>>(`${this.basePath}/${id}`, data);
   }
 
   async deleteOrder(id: string): Promise<ApiResponse<void>> {

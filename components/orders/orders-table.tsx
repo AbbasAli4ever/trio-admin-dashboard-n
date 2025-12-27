@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import type { Order, PaymentStatus, FulfillmentStatus } from "@/lib/types/order";
+import type { Order, PaymentStatus, OrderStatus } from "@/lib/types/order";
 import {
   Table,
   TableBody,
@@ -14,6 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { StatusDropdown } from "@/components/orders/status-dropdown";
 import { ShoppingCart, Coffee, Flower2, BookOpen } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 interface OrdersTableProps {
   orders: Order[];
@@ -74,13 +75,14 @@ const normalizeSection = (section: Order["section"]): SectionKey => {
 };
 
 const toLowerPaymentStatus = (status: PaymentStatus): string => String(status).toLowerCase();
-const toLowerFulfillmentStatus = (status: FulfillmentStatus): string => String(status).toLowerCase();
+const toLowerOrderStatus = (status: OrderStatus): string => String(status).toLowerCase();
 
 export function OrdersTable({ orders, loading }: OrdersTableProps) {
+  const router = useRouter();
   const [localOrders, setLocalOrders] = useState(orders);
 
-  const handleStatusChange = (orderId: string, type: "payment" | "fulfillment", newStatus: string) => {
-    const statusKey = type === "payment" ? "paymentStatus" : "fulfillmentStatus";
+  const handleStatusChange = (orderId: string, type: "payment" | "order", newStatus: string) => {
+    const statusKey = type === "payment" ? "paymentStatus" : "orderStatus";
     setLocalOrders((prevOrders) =>
       prevOrders.map((order) =>
         order.id === orderId
@@ -103,15 +105,13 @@ export function OrdersTable({ orders, loading }: OrdersTableProps) {
       <Table>
         <TableHeader>
           <TableRow className="bg-gray-50">
-            <TableHead className="w-12">
-              <Checkbox />
-            </TableHead>
+           
             <TableHead>Order</TableHead>
             <TableHead>Date</TableHead>
             <TableHead>Customer</TableHead>
             <TableHead>Section</TableHead>
             <TableHead>Payment</TableHead>
-            <TableHead>Fulfillment</TableHead>
+            <TableHead>Status</TableHead>
             <TableHead>Items</TableHead>
             <TableHead className="text-right">Total</TableHead>
           </TableRow>
@@ -139,7 +139,7 @@ export function OrdersTable({ orders, loading }: OrdersTableProps) {
               const SectionIcon = sectionIcons[sectionKey].icon;
               const sectionColor = sectionIcons[sectionKey].color;
               const paymentStatus = toLowerPaymentStatus(order.paymentStatus);
-              const fulfillmentStatus = toLowerFulfillmentStatus(order.fulfillmentStatus);
+              const orderStatus = toLowerOrderStatus(order.orderStatus);
               const itemsCount = order.itemsCount ?? order.items?.length ?? 0;
               const total =
                 typeof order.total === "number"
@@ -148,17 +148,13 @@ export function OrdersTable({ orders, loading }: OrdersTableProps) {
               const sectionLabel = sectionKey.charAt(0).toUpperCase() + sectionKey.slice(1);
 
               return (
-                <TableRow key={order.id} className="cursor-pointer hover:bg-gray-50">
-                  <TableCell>
-                    <Checkbox />
-                  </TableCell>
-                  <TableCell>
-                    <Link
-                      href={`/orders/${order.id}`}
-                      className="font-medium text-blue-600 hover:text-blue-700 hover:underline"
-                    >
+                <TableRow
+                  key={order.id}
+                  className="cursor-pointer hover:bg-gray-50"
+                  onClick={() => router.push(`/orders/${order.id}`)}
+                >
+                  <TableCell className="font-medium text-gray-900">
                       {order.orderNumber}
-                    </Link>
                   </TableCell>
                   <TableCell className="text-gray-600 text-sm">
                     {formatDate(order.date)}
@@ -185,10 +181,10 @@ export function OrdersTable({ orders, loading }: OrdersTableProps) {
                   </TableCell>
                   <TableCell>
                     <StatusDropdown
-                      currentStatus={fulfillmentStatus}
-                      type="fulfillment"
+                      currentStatus={orderStatus}
+                      type="order"
                       orderId={order.id}
-                      onStatusChange={(id, status) => handleStatusChange(id, "fulfillment", status)}
+                      onStatusChange={(id, status) => handleStatusChange(id, "order", status)}
                     />
                   </TableCell>
                   <TableCell className="text-gray-600">{itemsCount}</TableCell>

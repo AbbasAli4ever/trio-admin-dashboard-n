@@ -7,7 +7,8 @@ import { ArrowLeft, Trash2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { ordersApi } from "@/lib/api/orders";
-import type { Order, PaymentStatus, FulfillmentStatus } from "@/lib/types/order";
+import type { Order, PaymentStatus, OrderStatus } from "@/lib/types/order";
+import { PAYMENT_STATUS_OPTIONS, ORDER_STATUS_OPTIONS, SECTION_OPTIONS } from "@/lib/constants/order";
 
 export default function OrderDetailPage() {
   const params = useParams();
@@ -21,9 +22,17 @@ export default function OrderDetailPage() {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("PENDING");
-  const [fulfillmentStatus, setFulfillmentStatus] = useState<FulfillmentStatus>("UNFULFILLED");
+  const [orderStatus, setOrderStatus] = useState<OrderStatus>("PENDING");
   const [notes, setNotes] = useState("");
   const [tags, setTags] = useState("");
+
+  // Track original values for change detection
+  const [originalValues, setOriginalValues] = useState({
+    paymentStatus: "PENDING" as PaymentStatus,
+    orderStatus: "PENDING" as OrderStatus,
+    notes: "",
+    tags: "",
+  });
 
   // Fetch order data on mount
   useEffect(() => {
@@ -37,9 +46,17 @@ export default function OrderDetailPage() {
           const orderData = response.data;
           setOrder(orderData);
           setPaymentStatus(orderData.paymentStatus);
-          setFulfillmentStatus(orderData.fulfillmentStatus);
+          setOrderStatus(orderData.orderStatus);
           setNotes(orderData.notes || "");
           setTags(orderData.tags.join(", "));
+
+          // Set original values for change detection
+          setOriginalValues({
+            paymentStatus: orderData.paymentStatus,
+            orderStatus: orderData.orderStatus,
+            notes: orderData.notes || "",
+            tags: orderData.tags.join(", "),
+          });
         } else {
           setError("Failed to load order");
         }
@@ -54,20 +71,55 @@ export default function OrderDetailPage() {
     fetchOrder();
   }, [orderId]);
 
+  const getChangedFields = () => {
+    const changes: Partial<Order> = {};
+
+    if (paymentStatus !== originalValues.paymentStatus) {
+      changes.paymentStatus = paymentStatus;
+    }
+
+    if (orderStatus !== originalValues.orderStatus) {
+      changes.orderStatus = orderStatus;
+    }
+
+    if (notes !== originalValues.notes) {
+      changes.notes = notes;
+    }
+
+    const currentTagsString = tags;
+    if (currentTagsString !== originalValues.tags) {
+      changes.tags = tags.split(",").map(t => t.trim()).filter(Boolean);
+    }
+
+    return changes;
+  };
+
   const handleSave = async () => {
     if (!order) return;
 
+    const changedFields = getChangedFields();
+
+    // Check if there are any changes
+    if (Object.keys(changedFields).length === 0) {
+      alert("No changes to save");
+      return;
+    }
+
     try {
       setIsSaving(true);
-      const response = await ordersApi.updateOrder(orderId, {
-        paymentStatus,
-        fulfillmentStatus,
-        notes,
-        tags: tags.split(",").map(t => t.trim()).filter(Boolean),
-      });
+      const response = await ordersApi.updateOrder(orderId, changedFields);
 
       if (response.success && response.data) {
         setOrder(response.data);
+
+        // Update original values after successful save
+        setOriginalValues({
+          paymentStatus,
+          orderStatus,
+          notes,
+          tags,
+        });
+
         alert("Order updated successfully!");
       } else {
         throw new Error("Failed to update order");
@@ -103,25 +155,6 @@ export default function OrderDetailPage() {
     }
   };
 
-  const paymentOptions = [
-    { value: "PAID", label: "Paid" },
-    { value: "PENDING", label: "Pending" },
-    { value: "REFUNDED", label: "Refunded" },
-    { value: "FAILED", label: "Failed" },
-  ];
-
-  const fulfillmentOptions = [
-    { value: "FULFILLED", label: "Fulfilled" },
-    { value: "UNFULFILLED", label: "Unfulfilled" },
-    { value: "PARTIAL", label: "Partial" },
-    { value: "SCHEDULED", label: "Scheduled" },
-  ];
-
-  const sectionOptions = [
-    { value: "CAFE", label: "Cafe" },
-    { value: "FLOWERS", label: "Flowers" },
-    { value: "BOOKS", label: "Books" },
-  ];
 
   if (isLoading) {
     return (
@@ -367,7 +400,7 @@ export default function OrderDetailPage() {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Section</label>
                   <Select
-                    options={sectionOptions}
+                    options={[...SECTION_OPTIONS]}
                     value={order.section}
                     disabled
                     className="w-full bg-gray-50"
@@ -393,20 +426,20 @@ export default function OrderDetailPage() {
             <div className="bg-white rounded-lg border border-gray-200 p-6">
               <h2 className="text-base font-semibold text-gray-900 mb-4">Payment Status</h2>
               <Select
-                options={paymentOptions}
+                options={[...PAYMENT_STATUS_OPTIONS]}
                 value={paymentStatus}
                 onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
                 className="w-full"
               />
             </div>
 
-            {/* Fulfillment Status */}
+            {/* Order Status */}
             <div className="bg-white rounded-lg border border-gray-200 p-6">
-              <h2 className="text-base font-semibold text-gray-900 mb-4">Fulfillment Status</h2>
+              <h2 className="text-base font-semibold text-gray-900 mb-4">Order Status</h2>
               <Select
-                options={fulfillmentOptions}
-                value={fulfillmentStatus}
-                onChange={(e) => setFulfillmentStatus(e.target.value as FulfillmentStatus)}
+                options={[...ORDER_STATUS_OPTIONS]}
+                value={orderStatus}
+                onChange={(e) => setOrderStatus(e.target.value as OrderStatus)}
                 className="w-full"
               />
             </div>
