@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
   Home,
@@ -36,9 +36,9 @@ const navigationItems: NavItem[] = [
     href: "/products",
     icon: Package,
     children: [
-      { title: "Inventory", href: "/inventory", icon: Archive },
-      // { title: "Purchase orders", href: "/purchase-orders", icon: ShoppingCart },
-      // { title: "Gift cards", href: "/gift-cards", icon: Gift },
+      { title: "Cafe", href: "/products?section=cafe", icon: Package },
+      { title: "Flowers", href: "/products?section=flowers", icon: Package },
+      { title: "Books", href: "/products?section=books", icon: Package },
     ],
   },
   { title: "Customers", href: "/customers", icon: Users },
@@ -48,6 +48,7 @@ const navigationItems: NavItem[] = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [expandedItems, setExpandedItems] = useState<string[]>(["Products"]);
 
   // Check if current path is within Products section (parent or any child)
@@ -92,6 +93,22 @@ export function Sidebar() {
   };
 
   const isActive = (href: string) => {
+    // Check if href contains query parameters
+    if (href.includes('?')) {
+      const [path, query] = href.split('?');
+      if (pathname !== path && !pathname.startsWith(path + "/")) return false;
+      
+      // Parse query parameters
+      const params = new URLSearchParams(query);
+      const currentParams = searchParams;
+      
+      // Check if all query params match
+      for (const [key, value] of params.entries()) {
+        if (currentParams.get(key) !== value) return false;
+      }
+      return true;
+    }
+    
     return pathname === href || pathname.startsWith(href + "/");
   };
 

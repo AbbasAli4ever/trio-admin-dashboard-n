@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Plus, Search, Filter, Loader2, Eye } from "lucide-react";
 import { ProductFilterModal } from "@/components/products/product-filter-modal";
@@ -52,7 +53,18 @@ interface ProductFilters {
 }
 
 export default function ProductsPage() {
-  const [activeTab, setActiveTab] = useState<ProductSection>("cafe");
+  const searchParams = useSearchParams();
+  const sectionParam = searchParams.get('section');
+  
+  // Determine initial section from URL parameter
+  const getInitialSection = (): ProductSection => {
+    if (sectionParam === 'cafe' || sectionParam === 'flowers' || sectionParam === 'books') {
+      return sectionParam as ProductSection;
+    }
+    return 'cafe';
+  };
+  
+  const [activeTab, setActiveTab] = useState<ProductSection>(getInitialSection());
   const [searchQuery, setSearchQuery] = useState("");
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [filters, setFilters] = useState<ProductFilters>({
@@ -162,6 +174,14 @@ export default function ProductsPage() {
   useEffect(() => {
     fetchProducts();
   }, [activeTab, searchQuery, filters, pagination.page]);
+
+  // Update active tab when URL parameter changes
+  useEffect(() => {
+    const section = searchParams.get('section');
+    if (section === 'cafe' || section === 'flowers' || section === 'books') {
+      setActiveTab(section as ProductSection);
+    }
+  }, [searchParams]);
 
   const handleApplyFilters = (newFilters: ProductFilters) => {
     setFilters(newFilters);

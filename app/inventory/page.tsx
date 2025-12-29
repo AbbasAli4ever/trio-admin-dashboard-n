@@ -1,50 +1,55 @@
-"use client";
+// "use client";
 
-import { useState, useMemo } from "react";
-import { mockInventoryItems, InventoryItem } from "@/lib/data";
-import { InventoryTable } from "@/components/inventory/inventory-table";
-import { InventoryDetailModal } from "@/components/inventory/inventory-detail-modal";
-import { StockAdjustmentModal } from "@/components/inventory/stock-adjustment-modal";
-import { AddProductModal } from "@/components/inventory/add-product-modal";
-import { Button } from "@/components/ui/button";
-import {
-  Package,
-  Search,
-  Download,
-  Upload,
-  Plus,
-  ChevronDown,
-  AlertTriangle,
-  CheckCircle2,
-  X,
-} from "lucide-react";
+// import { useState, useMemo } from "react";
+// import { mockInventoryItems, InventoryItem } from "@/lib/data";
+// import { InventoryTable } from "@/components/inventory/inventory-table";
+// import { InventoryDetailModal } from "@/components/inventory/inventory-detail-modal";
+// import { StockAdjustmentModal } from "@/components/inventory/stock-adjustment-modal";
+// import { AddProductModal } from "@/components/inventory/add-product-modal";
+// import { Button } from "@/components/ui/button";
+// import {
+//   Package,
+//   Search,
+//   Download,
+//   Upload,
+//   Plus,
+//   ChevronDown,
+//   AlertTriangle,
+//   CheckCircle2,
+//   X,
+// } from "lucide-react";
 
-type InventorySectionFilter = "all" | InventoryItem["section"];
-type InventoryStatusFilter =
-  | "all"
-  | "in_stock"
-  | "low_stock"
-  | "out_of_stock"
-  | "discontinued";
+// type InventorySectionFilter = "all" | InventoryItem["section"];
+// type InventoryStatusFilter =
+//   | "all"
+//   | "in_stock"
+//   | "low_stock"
+//   | "out_of_stock"
+//   | "discontinued";
 
-const isInventorySection = (value: string): value is InventoryItem["section"] => {
-  return value === "cafe" || value === "flowers" || value === "books";
-};
+// const isInventorySection = (value: string): value is InventoryItem["section"] => {
+//   return value === "cafe" || value === "flowers" || value === "books";
+// };
 
-const isInventoryStatus = (value: string): value is InventoryItem["status"] => {
-  return value === "in_stock" || value === "low_stock" || value === "out_of_stock" || value === "discontinued";
-};
+// const isInventoryStatus = (value: string): value is InventoryItem["status"] => {
+//   return value === "in_stock" || value === "low_stock" || value === "out_of_stock" || value === "discontinued";
+// };
 
-const parseInventorySection = (value: string): InventoryItem["section"] => {
-  const normalized = value.toLowerCase();
-  return isInventorySection(normalized) ? normalized : "cafe";
-};
+// const parseInventorySection = (value: string): InventoryItem["section"] => {
+//   const normalized = value.toLowerCase();
+//   return isInventorySection(normalized) ? normalized : "cafe";
+// };
 
-const parseInventoryStatus = (value: string): InventoryItem["status"] => {
-  const normalized = value.toLowerCase();
-  return isInventoryStatus(normalized) ? normalized : "in_stock";
-};
+// const parseInventoryStatus = (value: string): InventoryItem["status"] => {
+//   const normalized = value.toLowerCase();
+//   return isInventoryStatus(normalized) ? normalized : "in_stock";
+// };
 
+export default function InventoryPage() {
+  return <div>Inventory page is currently disabled</div>;
+}
+
+/*
 export default function InventoryPage() {
   const [items, setItems] = useState<InventoryItem[]>(mockInventoryItems);
   const [searchQuery, setSearchQuery] = useState("");
@@ -404,7 +409,8 @@ export default function InventoryPage() {
 
       <AddProductModal
         isOpen={isAddProductModalOpen}
-        onClose={() => setIsAddProductModalOpen(false)}
+ 
+*/       onClose={() => setIsAddProductModalOpen(false)}
         onAdd={handleAddProduct}
       />
     </div>
