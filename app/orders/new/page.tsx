@@ -218,6 +218,45 @@ export default function NewOrderPage() {
       newErrors.items = "Quantity exceeds available stock for some items";
     }
 
+    // Shipping address validation
+    if (!shippingFullName.trim()) {
+      newErrors.shippingFullName = "Full name is required";
+    } else if (shippingFullName.trim().length < 2 || shippingFullName.trim().length > 100) {
+      newErrors.shippingFullName = "Full name must be between 2 and 100 characters";
+    }
+
+    if (!shippingPhone.trim()) {
+      newErrors.shippingPhone = "Phone is required";
+    } else if (!/^\+?[0-9\s\-()]+$/.test(shippingPhone)) {
+      newErrors.shippingPhone = "Invalid phone number format";
+    }
+
+    if (!shippingAddress.trim()) {
+      newErrors.shippingAddress = "Address is required";
+    } else if (shippingAddress.trim().length < 5 || shippingAddress.trim().length > 200) {
+      newErrors.shippingAddress = "Address must be between 5 and 200 characters";
+    }
+
+    if (!shippingCity.trim()) {
+      newErrors.shippingCity = "City is required";
+    } else if (shippingCity.trim().length < 2 || shippingCity.trim().length > 100) {
+      newErrors.shippingCity = "City must be between 2 and 100 characters";
+    }
+
+    if (!shippingState.trim()) {
+      newErrors.shippingState = "State is required";
+    } else if (shippingState.trim().length < 2 || shippingState.trim().length > 100) {
+      newErrors.shippingState = "State must be between 2 and 100 characters";
+    }
+
+    if (!shippingZip.trim()) {
+      newErrors.shippingZip = "Postal code is required";
+    } else if (shippingZip.trim().length < 3 || shippingZip.trim().length > 20) {
+      newErrors.shippingZip = "Postal code must be between 3 and 20 characters";
+    } else if (!/^[a-zA-Z0-9\s\-]+$/.test(shippingZip)) {
+      newErrors.shippingZip = "Invalid postal code format";
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -602,7 +641,7 @@ export default function NewOrderPage() {
                 )}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                    Full Name
+                    Full Name <span className="text-red-500">*</span>
                   </label>
                   <Input
                     placeholder="Full name"
@@ -610,11 +649,14 @@ export default function NewOrderPage() {
                     onChange={(e) => setShippingFullName(e.target.value)}
                     disabled={!isGuest && customerId !== null && customerAddresses.length > 0}
                   />
+                  {errors.shippingFullName && (
+                    <p className="text-red-500 text-xs mt-1">{errors.shippingFullName}</p>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                      Phone
+                      Phone <span className="text-red-500">*</span>
                     </label>
                     <Input
                       placeholder="Phone"
@@ -622,6 +664,9 @@ export default function NewOrderPage() {
                       onChange={(e) => setShippingPhone(e.target.value)}
                       disabled={!isGuest && customerId !== null && customerAddresses.length > 0}
                     />
+                    {errors.shippingPhone && (
+                      <p className="text-red-500 text-xs mt-1">{errors.shippingPhone}</p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">
@@ -637,7 +682,7 @@ export default function NewOrderPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                    Address
+                    Address <span className="text-red-500">*</span>
                   </label>
                   <Input
                     placeholder="Street address"
@@ -645,11 +690,14 @@ export default function NewOrderPage() {
                     onChange={(e) => setShippingAddress(e.target.value)}
                     disabled={!isGuest && customerId !== null && customerAddresses.length > 0}
                   />
+                  {errors.shippingAddress && (
+                    <p className="text-red-500 text-xs mt-1">{errors.shippingAddress}</p>
+                  )}
                 </div>
                 <div className="grid grid-cols-3 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                      City
+                      City <span className="text-red-500">*</span>
                     </label>
                     <Input
                       placeholder="City"
@@ -657,10 +705,13 @@ export default function NewOrderPage() {
                       onChange={(e) => setShippingCity(e.target.value)}
                       disabled={!isGuest && customerId !== null && customerAddresses.length > 0}
                     />
+                    {errors.shippingCity && (
+                      <p className="text-red-500 text-xs mt-1">{errors.shippingCity}</p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                      State
+                      State <span className="text-red-500">*</span>
                     </label>
                     <Input
                       placeholder="State"
@@ -668,10 +719,13 @@ export default function NewOrderPage() {
                       onChange={(e) => setShippingState(e.target.value)}
                       disabled={!isGuest && customerId !== null && customerAddresses.length > 0}
                     />
+                    {errors.shippingState && (
+                      <p className="text-red-500 text-xs mt-1">{errors.shippingState}</p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                      Postal Code
+                      Postal Code <span className="text-red-500">*</span>
                     </label>
                     <Input
                       placeholder="Postal Code"
@@ -679,6 +733,9 @@ export default function NewOrderPage() {
                       onChange={(e) => setShippingZip(e.target.value)}
                       disabled={!isGuest && customerId !== null && customerAddresses.length > 0}
                     />
+                    {errors.shippingZip && (
+                      <p className="text-red-500 text-xs mt-1">{errors.shippingZip}</p>
+                    )}
                   </div>
                 </div>
               </div>
