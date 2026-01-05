@@ -18,7 +18,9 @@ import {
   TrendingUp,
   type LucideIcon,
 } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { usePermissions } from "@/lib/rbac/hooks";
+import { Permission } from "@/lib/rbac/types";
 
 interface NavItem {
   title: string;
@@ -43,17 +45,33 @@ const navigationItems: NavItem[] = [
   },
   { title: "Customers", href: "/customers", icon: Users },
   // { title: "Discounts", href: "/discounts", icon: Tag },
-  { title: "Analytics", href: "/analytics", icon: BarChart3 },
+  // { title: "Analytics", href: "/analytics", icon: BarChart3 },
 ];
 
 export function Sidebar() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [expandedItems, setExpandedItems] = useState<string[]>(["Products"]);
+  const { hasPermission } = usePermissions();
+
+  // Filter navigation items based on user permissions
+  const filteredNavigationItems = useMemo(() => {
+    return navigationItems.filter((item) => {
+      // Map routes to required permissions
+      if (item.href === "/customers") {
+        return hasPermission(Permission.VIEW_CUSTOMERS);
+      }
+      if (item.href === "/analytics") {
+        return hasPermission(Permission.VIEW_ANALYTICS);
+      }
+      // All other routes are accessible to authenticated users
+      return true;
+    });
+  }, [hasPermission]);
 
   // Check if current path is within Products section (parent or any child)
   const isInProductsSection = (pathname: string) => {
-    const productsItem = navigationItems.find((item) => item.title === "Products");
+    const productsItem = filteredNavigationItems.find((item) => item.title === "Products");
     if (!productsItem) return false;
 
     // Check if on Products page itself
@@ -122,7 +140,7 @@ export function Sidebar() {
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto py-3 sidebar-scroll">
         <div className="px-3 space-y-0.5">
-          {navigationItems.map((item) => (
+          {filteredNavigationItems.map((item) => (
             <div key={item.title}>
               {item.children ? (
                 <>

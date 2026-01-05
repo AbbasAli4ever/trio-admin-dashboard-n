@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   Store,
   User,
@@ -11,11 +11,25 @@ import {
   Save,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { usePermissions } from "@/lib/rbac/hooks";
+import { Permission, UserRole } from "@/lib/rbac/types";
 
 type TabType = "store" | "profile" | "notifications" | "security" | "appearance" | "localization";
 
 export default function SettingsPage() {
-  const [activeTab, setActiveTab] = useState<TabType>("store");
+  const { role, hasPermission } = usePermissions();
+
+  // Determine which tabs are accessible based on role
+  const canAccessStoreSettings = hasPermission(Permission.VIEW_STORE_SETTINGS);
+  const canAccessProfile = hasPermission(Permission.VIEW_PROFILE_SETTINGS);
+
+  // Default to first accessible tab
+  const getDefaultTab = (): TabType => {
+    if (role === UserRole.STAFF) return "profile"; // STAFF only has profile access
+    return "store"; // ADMIN and MANAGER default to store
+  };
+
+  const [activeTab, setActiveTab] = useState<TabType>(getDefaultTab());
   const [saveMessage, setSaveMessage] = useState("");
 
   const [storeSettings, setStoreSettings] = useState({
@@ -66,7 +80,7 @@ export default function SettingsPage() {
     setTimeout(() => setSaveMessage(""), 3000);
   };
 
-  const tabs = [
+  const allTabs = [
     { id: "store" as TabType, label: "Store Settings", icon: Store },
     { id: "profile" as TabType, label: "Profile", icon: User },
     { id: "notifications" as TabType, label: "Notifications", icon: Bell },
@@ -74,6 +88,24 @@ export default function SettingsPage() {
     { id: "appearance" as TabType, label: "Appearance", icon: Palette },
     { id: "localization" as TabType, label: "Localization", icon: Globe },
   ];
+
+  // Filter tabs based on user role
+  const tabs = useMemo(() => {
+    if (role === UserRole.STAFF) {
+      // STAFF: Only Profile tab
+      return allTabs.filter((tab) => tab.id === "profile");
+    }
+    // ADMIN and MANAGER: All tabs
+    return allTabs;
+  }, [role]);
+
+  // Ensure active tab is valid for current user's permissions
+  useEffect(() => {
+    const isActiveTabAccessible = tabs.some((tab) => tab.id === activeTab);
+    if (!isActiveTabAccessible && tabs.length > 0) {
+      setActiveTab(tabs[0].id);
+    }
+  }, [tabs, activeTab]);
 
   return (
     <div className="p-6 space-y-6">

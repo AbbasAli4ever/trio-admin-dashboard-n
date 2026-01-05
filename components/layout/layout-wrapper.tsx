@@ -7,6 +7,8 @@ import { Header } from "@/components/layout/header";
 import { AssistantPanel } from "@/components/assistant-panel";
 import { useAuth } from "@/context/auth-context";
 import { Loader2 } from "lucide-react";
+import { usePermissions } from "@/lib/rbac/hooks";
+import { getDefaultRedirect } from "@/lib/rbac/permissions";
 
 interface LayoutWrapperProps {
   children: React.ReactNode;
@@ -17,8 +19,10 @@ export function LayoutWrapper({ children }: LayoutWrapperProps) {
   const router = useRouter();
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const { isAuthenticated, isLoading } = useAuth();
+  const { canAccessRoute, role } = usePermissions();
   const isAuthRoute = useMemo(() => pathname?.startsWith("/login"), [pathname]);
 
+  // Handle authentication redirects
   useEffect(() => {
     if (isLoading) return;
     if (!isAuthenticated && !isAuthRoute) {
@@ -27,6 +31,20 @@ export function LayoutWrapper({ children }: LayoutWrapperProps) {
       router.replace("/");
     }
   }, [isAuthenticated, isAuthRoute, isLoading, router]);
+
+  // Handle authorization checks (route-level permissions)
+  useEffect(() => {
+    if (isLoading || !isAuthenticated || isAuthRoute) return;
+
+    const hasAccess = canAccessRoute(pathname);
+    if (!hasAccess) {
+      console.warn(`[RBAC] User does not have access to route: ${pathname}`);
+      const defaultRoute = getDefaultRedirect(role);
+      router.replace(defaultRoute);
+      // TODO: Add toast notification here when toast system is available
+      // toast.error("You don't have permission to access this page");
+    }
+  }, [pathname, canAccessRoute, isLoading, isAuthenticated, isAuthRoute, router, role]);
 
   if (isAuthRoute) {
     if (isLoading || isAuthenticated) {

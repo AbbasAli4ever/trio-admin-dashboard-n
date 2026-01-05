@@ -18,6 +18,8 @@ import {
   toApiSection,
   toUiSection,
 } from "@/lib/utils/product-helpers";
+import { PermissionGuard } from "@/components/rbac/PermissionGuard";
+import { Permission } from "@/lib/rbac/types";
 
 type ProductSection = "cafe" | "flowers" | "books";
 
@@ -244,12 +246,14 @@ export default function ProductsPage() {
       {/* Header */}
       <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-gray-200">
         <h1 className="text-2xl font-semibold text-gray-900">Products</h1>
-        <Link href={`/products/new?section=${activeTab}`}>
-          <Button>
-            <Plus className="w-4 h-4 mr-2" />
-            Add {activeTab === "cafe" ? "cafe item" : activeTab === "flowers" ? "flowers" : "book"}
-          </Button>
-        </Link>
+        <PermissionGuard permission={Permission.CREATE_PRODUCT}>
+          <Link href={`/products/new?section=${activeTab}`}>
+            <Button>
+              <Plus className="w-4 h-4 mr-2" />
+              Add {activeTab === "cafe" ? "cafe item" : activeTab === "flowers" ? "flowers" : "book"}
+            </Button>
+          </Link>
+        </PermissionGuard>
       </div>
 
       {/* Tabs */}

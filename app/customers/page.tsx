@@ -22,6 +22,9 @@ import {
 import { API_BASE_URL } from "@/lib/config";
 import { formatCurrency } from "@/lib/utils";
 import { useAuth } from "@/context/auth-context";
+import { usePermissions } from "@/lib/rbac/hooks";
+import { Permission } from "@/lib/rbac/types";
+import { useRouter } from "next/navigation";
 
 type CustomerStatusFilter = "all" | Customer["status"];
 
@@ -55,6 +58,32 @@ interface AdminCustomerResponse {
 
 export default function CustomersPage() {
   const { tokens, logout } = useAuth();
+  const { hasPermission } = usePermissions();
+  const router = useRouter();
+
+  // Check if user has permission to access customers page
+  const canAccessCustomers = hasPermission(Permission.VIEW_CUSTOMERS);
+
+  // Redirect if user doesn't have permission
+  useEffect(() => {
+    if (!canAccessCustomers) {
+      console.warn("[RBAC] User does not have permission to access Customers page");
+      router.replace("/");
+    }
+  }, [canAccessCustomers, router]);
+
+  // Don't render page content if user doesn't have permission
+  if (!canAccessCustomers) {
+    return (
+      <div className="flex flex-col items-center justify-center h-screen">
+        <Users className="w-16 h-16 text-gray-400 mb-4" />
+        <h2 className="text-xl font-semibold text-gray-900 mb-2">Access Denied</h2>
+        <p className="text-gray-600 mb-4">You don't have permission to access the Customers page.</p>
+        <Button onClick={() => router.push("/")}>Go to Dashboard</Button>
+      </div>
+    );
+  }
+
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);

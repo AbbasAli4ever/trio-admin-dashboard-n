@@ -6,12 +6,13 @@ import { API_BASE_URL, AUTH_STORAGE_KEYS } from "@/lib/config";
 import { apiClient } from "@/lib/api/client";
 import type { AuthTokens } from "@/types/auth";
 import { getJwtExpiry } from "@/lib/utils/jwt";
+import { UserRole } from "@/lib/rbac/types";
 
 export interface AuthUser {
   id: string;
   email: string;
   name: string;
-  role: string;
+  role: UserRole;
   createdAt: string;
   updatedAt: string;
 }

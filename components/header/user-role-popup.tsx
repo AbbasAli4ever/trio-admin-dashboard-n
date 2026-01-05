@@ -14,28 +14,22 @@ const ROLE_DETAILS: Record<
   string,
   { badgeClasses: string; icon: React.ReactNode; description: string; label: string }
 > = {
-  OWNER: {
-    badgeClasses: "bg-purple-50 text-purple-700 border-purple-200",
-    icon: <Shield className="w-4 h-4" />,
-    description: "You have owner-level permissions with full access to all features",
-    label: "Owner",
-  },
   ADMIN: {
     badgeClasses: "bg-blue-50 text-blue-700 border-blue-200",
     icon: <Shield className="w-4 h-4" />,
-    description: "You can manage all store settings and staff permissions",
+    description: "Full access to all features including customer management and all settings",
     label: "Admin",
   },
   MANAGER: {
     badgeClasses: "bg-green-50 text-green-700 border-green-200",
     icon: <User className="w-4 h-4" />,
-    description: "You can manage day-to-day operations and inventory",
+    description: "Can manage products, orders, and settings. No customer access",
     label: "Manager",
   },
   STAFF: {
     badgeClasses: "bg-gray-50 text-gray-700 border-gray-200",
     icon: <User className="w-4 h-4" />,
-    description: "You can assist customers and update orders assigned to you",
+    description: "Can view products and update order statuses. Limited settings access",
     label: "Staff",
   },
 };
@@ -99,7 +93,7 @@ export function UserRolePopup({ isOpen, onClose }: UserRolePopupProps) {
             <ChevronRight className="w-4 h-4 text-gray-400" />
           </Link>
 
-          <Link
+          {/* <Link
             href="/settings"
             onClick={onClose}
             className="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition-colors"
@@ -109,7 +103,7 @@ export function UserRolePopup({ isOpen, onClose }: UserRolePopupProps) {
               <span className="text-sm text-gray-700">Store Settings</span>
             </div>
             <ChevronRight className="w-4 h-4 text-gray-400" />
-          </Link>
+          </Link> */}
         </div>
 
         {/* Role & Permissions */}

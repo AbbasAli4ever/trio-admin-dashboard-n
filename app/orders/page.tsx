@@ -23,6 +23,8 @@ import {
   Plus,
   Download,
 } from "lucide-react";
+import { PermissionGuard } from "@/components/rbac/PermissionGuard";
+import { Permission } from "@/lib/rbac/types";
 
 type PaymentFilterValue = "all" | Lowercase<PaymentStatus>;
 type OrderFilterValue = "all" | Lowercase<OrderStatus>;
@@ -182,12 +184,14 @@ export default function OrdersPage() {
             <Download className="w-4 h-4 mr-2" />
             {isExporting ? "Exporting..." : "Export"}
           </Button>
-          <Link href="/orders/new">
-            <Button>
-              <Plus className="w-4 h-4 mr-2" />
-              Create order
-            </Button>
-          </Link>
+          <PermissionGuard permission={Permission.CREATE_ORDER}>
+            <Link href="/orders/new">
+              <Button>
+                <Plus className="w-4 h-4 mr-2" />
+                Create order
+              </Button>
+            </Link>
+          </PermissionGuard>
         </div>
       </div>
 

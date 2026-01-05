@@ -16,6 +16,9 @@ import {
   toUiSection,
 } from "@/lib/utils/product-helpers";
 import { validateProductImage } from "@/lib/utils/image-validation";
+import { usePermissions } from "@/lib/rbac/hooks";
+import { Permission } from "@/lib/rbac/types";
+import { PermissionGuard } from "@/components/rbac/PermissionGuard";
 
 const MAX_IMAGE_COUNT = 10;
 
@@ -23,6 +26,11 @@ export default function ProductDetailPage() {
   const params = useParams();
   const router = useRouter();
   const productId = params.id as string;
+  const { hasPermission } = usePermissions();
+
+  // Check if user can edit products
+  const canEdit = hasPermission(Permission.UPDATE_PRODUCT);
+  const canDelete = hasPermission(Permission.DELETE_PRODUCT);
 
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
@@ -347,6 +355,11 @@ export default function ProductDetailPage() {
               >
                 {product.status}
               </span>
+              {!canEdit && (
+                <span className="px-2 py-0.5 bg-gray-700 text-gray-300 text-xs font-medium rounded">
+                  View Only
+                </span>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -358,17 +371,21 @@ export default function ProductDetailPage() {
               <ExternalLink className="w-4 h-4 mr-2" />
               Preview
             </Button>
-            <Button
-              variant="outline"
-              className="bg-transparent border-gray-600 text-gray-300 hover:bg-[#303030]"
-              onClick={handleDelete}
-            >
-              Delete
-            </Button>
-            <Button onClick={handleSave} disabled={saving} className="bg-blue-600 hover:bg-blue-700 text-white">
-              {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}
-              Save
-            </Button>
+            <PermissionGuard permission={Permission.DELETE_PRODUCT}>
+              <Button
+                variant="outline"
+                className="bg-transparent border-gray-600 text-gray-300 hover:bg-[#303030]"
+                onClick={handleDelete}
+              >
+                Delete
+              </Button>
+            </PermissionGuard>
+            <PermissionGuard permission={Permission.UPDATE_PRODUCT}>
+              <Button onClick={handleSave} disabled={saving} className="bg-blue-600 hover:bg-blue-700 text-white">
+                {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}
+                Save
+              </Button>
+            </PermissionGuard>
           </div>
         </div>
       </div>
@@ -395,7 +412,8 @@ export default function ProductDetailPage() {
                         [product.section === "BOOKS" ? "title" : "name"]: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    disabled={!canEdit}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
                   />
                 </div>
                 <div>

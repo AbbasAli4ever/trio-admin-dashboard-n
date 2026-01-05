@@ -9,6 +9,8 @@ import { Select } from "@/components/ui/select";
 import { ordersApi } from "@/lib/api/orders";
 import type { Order, PaymentStatus, OrderStatus } from "@/lib/types/order";
 import { PAYMENT_STATUS_OPTIONS, ORDER_STATUS_OPTIONS, SECTION_OPTIONS } from "@/lib/constants/order";
+import { PermissionGuard } from "@/components/rbac/PermissionGuard";
+import { Permission } from "@/lib/rbac/types";
 
 export default function OrderDetailPage() {
   const params = useParams();
@@ -207,15 +209,17 @@ export default function OrderDetailPage() {
               <Save className="w-4 h-4 mr-2" />
               {isSaving ? "Saving..." : "Save"}
             </Button>
-            <Button
-              onClick={handleDelete}
-              disabled={isDeleting}
-              variant="outline"
-              className="bg-transparent border-red-600 text-red-400 hover:bg-red-600 hover:text-white"
-            >
-              <Trash2 className="w-4 h-4 mr-2" />
-              {isDeleting ? "Deleting..." : "Delete"}
-            </Button>
+            <PermissionGuard permission={Permission.DELETE_ORDER}>
+              <Button
+                onClick={handleDelete}
+                disabled={isDeleting}
+                variant="outline"
+                className="bg-transparent border-red-600 text-red-400 hover:bg-red-600 hover:text-white"
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                {isDeleting ? "Deleting..." : "Delete"}
+              </Button>
+            </PermissionGuard>
           </div>
         </div>
       </div>

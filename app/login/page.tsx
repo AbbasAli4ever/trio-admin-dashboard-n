@@ -71,8 +71,23 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-gray-100 flex items-center justify-center px-4 py-10">
-      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-2 bg-white border border-gray-100 rounded-2xl shadow-2xl overflow-hidden">
+    <div className="min-h-screen relative flex items-center justify-center px-4 py-10 overflow-hidden">
+      {/* Video Background */}
+      <video
+        autoPlay
+        loop
+        muted
+        playsInline
+        className="absolute inset-0 w-full h-full object-cover"
+      >
+        <source src="/hero-section.mp4" type="video/mp4" />
+      </video>
+
+      {/* Overlay for better readability */}
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm"></div>
+
+      {/* Content */}
+      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-2 bg-white border border-gray-100 rounded-2xl shadow-2xl overflow-hidden relative z-10">
         {/* Brand / Highlights */}
         <div className="relative bg-[#040404] text-white p-10 flex flex-col justify-between overflow-hidden">
           <div className="absolute -right-16 -top-16 w-64 h-64 bg-shopify-green/30 rounded-full blur-3xl"></div>
@@ -94,15 +109,15 @@ export default function LoginPage() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <HighlightCard
-                title="Active Staff"
-                value="18"
-                subtitle="managing orders"
+                title="Unified Platform"
+                value="3 Categories"
+                subtitle="One powerful dashboard"
                 icon={<Users className="w-4 h-4 text-shopify-green" />}
               />
               <HighlightCard
-                title="Today's Revenue"
-                value="Rs 125k"
-                subtitle="+8% vs yesterday"
+                title="Real-time Insights"
+                value="24/7"
+                subtitle="Always up to date"
                 icon={<TrendingUp className="w-4 h-4 text-shopify-green" />}
               />
             </div>
