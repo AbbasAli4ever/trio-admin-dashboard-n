@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, MoreHorizontal, ChevronDown, Loader2, Upload, X, Save, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MultiSelect } from "@/components/ui/multi-select";
 import { productsApi } from "@/lib/api/products";
 import type { Product, CafeProduct, FlowersProduct, BooksProduct } from "@/lib/types/product";
 import {
@@ -19,6 +20,14 @@ import { validateProductImage } from "@/lib/utils/image-validation";
 import { usePermissions } from "@/lib/rbac/hooks";
 import { Permission } from "@/lib/rbac/types";
 import { PermissionGuard } from "@/components/rbac/PermissionGuard";
+import {
+  ARRANGEMENT_TYPES,
+  OCCASIONS,
+  FLOWER_COLORS,
+  FLOWER_TYPES,
+  FLOWER_SIZES,
+  SEASONALITY_OPTIONS,
+} from "@/lib/constants/flower-options";
 
 const MAX_IMAGE_COUNT = 10;
 
@@ -104,8 +113,8 @@ export default function ProductDetailPage() {
         description: flowers.description || "",
         arrangementType: flowers.arrangementType,
         occasion: flowers.occasion || "",
-        colors: flowers.colors?.join(", ") || "",
-        flowerTypes: flowers.flowerTypes?.join(", ") || "",
+        colors: flowers.colors || [],
+        flowerTypes: flowers.flowerTypes || [],
         size: flowers.size || "",
         seasonality: flowers.seasonality || "",
         careInstructions: flowers.careInstructions || "",
@@ -234,8 +243,8 @@ export default function ProductDetailPage() {
           description: formData.description || undefined,
           arrangementType: formData.arrangementType,
           occasion: formData.occasion || undefined,
-          colors: formData.colors ? formData.colors.split(",").map((c: string) => c.trim()).filter(Boolean) : [],
-          flowerTypes: formData.flowerTypes ? formData.flowerTypes.split(",").map((f: string) => f.trim()).filter(Boolean) : [],
+          colors: formData.colors || [],
+          flowerTypes: formData.flowerTypes || [],
           size: formData.size || undefined,
           seasonality: formData.seasonality || undefined,
           careInstructions: formData.careInstructions || undefined,
@@ -518,64 +527,98 @@ export default function ProductDetailPage() {
                 <h2 className="text-base font-semibold text-gray-900 mb-4">Flower Details</h2>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Arrangement Type</label>
-                    <input
-                      type="text"
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Arrangement Type <span className="text-red-500">*</span>
+                    </label>
+                    <select
                       value={formData.arrangementType || ""}
                       onChange={(e) => setFormData({ ...formData, arrangementType: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
+                      disabled={!canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    >
+                      <option value="">Select arrangement type</option>
+                      {ARRANGEMENT_TYPES.map((type) => (
+                        <option key={type} value={type}>
+                          {type}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Occasion</label>
-                    <input
-                      type="text"
+                    <select
                       value={formData.occasion || ""}
                       onChange={(e) => setFormData({ ...formData, occasion: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    >
+                      <option value="">Select occasion (optional)</option>
+                      {OCCASIONS.map((occasion) => (
+                        <option key={occasion} value={occasion}>
+                          {occasion}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Colors <span className="text-red-500">*</span>
+                    </label>
+                    <MultiSelect
+                      options={FLOWER_COLORS}
+                      value={formData.colors || []}
+                      onChange={(values) => setFormData({ ...formData, colors: values })}
+                      placeholder="Select colors"
+                      disabled={!canEdit}
+                      required
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Flower Types <span className="text-red-500">*</span>
+                    </label>
+                    <MultiSelect
+                      options={FLOWER_TYPES}
+                      value={formData.flowerTypes || []}
+                      onChange={(values) => setFormData({ ...formData, flowerTypes: values })}
+                      placeholder="Select flower types"
+                      disabled={!canEdit}
+                      required
                     />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Colors (comma-separated)
+                      Size <span className="text-red-500">*</span>
                     </label>
-                    <input
-                      type="text"
-                      value={formData.colors || ""}
-                      onChange={(e) => setFormData({ ...formData, colors: e.target.value })}
-                      placeholder="Red, White, Pink"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Flower Types (comma-separated)
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.flowerTypes || ""}
-                      onChange={(e) => setFormData({ ...formData, flowerTypes: e.target.value })}
-                      placeholder="Roses, Tulips, Lilies"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Size</label>
-                    <input
-                      type="text"
+                    <select
                       value={formData.size || ""}
                       onChange={(e) => setFormData({ ...formData, size: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
+                      disabled={!canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    >
+                      {FLOWER_SIZES.map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Seasonality</label>
-                    <input
-                      type="text"
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Seasonality <span className="text-red-500">*</span>
+                    </label>
+                    <select
                       value={formData.seasonality || ""}
                       onChange={(e) => setFormData({ ...formData, seasonality: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
+                      disabled={!canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    >
+                      {SEASONALITY_OPTIONS.map((season) => (
+                        <option key={season} value={season}>
+                          {season}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="col-span-2">
                     <label className="block text-sm font-medium text-gray-700 mb-1">Care Instructions</label>
@@ -583,7 +626,8 @@ export default function ProductDetailPage() {
                       rows={3}
                       value={formData.careInstructions || ""}
                       onChange={(e) => setFormData({ ...formData, careInstructions: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                      disabled={!canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none disabled:bg-gray-100 disabled:cursor-not-allowed"
                     />
                   </div>
                   <div>
@@ -592,6 +636,7 @@ export default function ProductDetailPage() {
                         type="checkbox"
                         checked={formData.vaseIncluded || false}
                         onChange={(e) => setFormData({ ...formData, vaseIncluded: e.target.checked })}
+                        disabled={!canEdit}
                         className="mr-2"
                       />
                       Vase Included
