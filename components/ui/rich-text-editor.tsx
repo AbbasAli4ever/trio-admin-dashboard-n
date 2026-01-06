@@ -3,7 +3,8 @@
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
-import { useEffect, useCallback, useState } from "react";
+import { useEffect, useCallback, useState, useMemo } from "react";
+import DOMPurify from "dompurify";
 import {
   Bold,
   Italic,
@@ -11,15 +12,114 @@ import {
   ListOrdered,
   Link as LinkIcon,
   Unlink,
+  AlertTriangle,
 } from "lucide-react";
+
+// ============================================
+// SANITIZATION CONFIGURATION
+// ============================================
+
+/**
+ * Allowed HTML tags for rich text content
+ * Only safe formatting tags - no scripts, iframes, forms, etc.
+ */
+const ALLOWED_TAGS = [
+  "p",
+  "br",
+  "strong",
+  "b",
+  "em",
+  "i",
+  "u",
+  "ul",
+  "ol",
+  "li",
+  "a",
+  "span",
+];
+
+/**
+ * Allowed attributes per tag
+ * Strictly limited to prevent XSS through attributes
+ */
+const ALLOWED_ATTR = ["href", "target", "rel", "class"];
+
+/**
+ * DOMPurify configuration for sanitization
+ */
+const PURIFY_OPTIONS = {
+  ALLOWED_TAGS,
+  ALLOWED_ATTR,
+  ALLOW_DATA_ATTR: false,
+  KEEP_CONTENT: true,
+};
+
+/**
+ * Sanitize HTML content to prevent XSS attacks
+ * @param html - Raw HTML string to sanitize
+ * @returns Sanitized HTML string
+ */
+export function sanitizeHTML(html: string): string {
+  if (!html || typeof html !== "string") {
+    return "";
+  }
+  
+  // Use DOMPurify to sanitize HTML
+  const clean = DOMPurify.sanitize(html, {
+    ALLOWED_TAGS,
+    ALLOWED_ATTR,
+    ALLOW_DATA_ATTR: false,
+    KEEP_CONTENT: true,
+  });
+  
+  // Additional cleanup: remove any remaining inline styles via regex
+  return clean.replace(/\s*style\s*=\s*["'][^"']*["']/gi, "");
+}
+
+/**
+ * Validate HTML content length (in bytes)
+ * @param html - HTML string to validate
+ * @param maxBytes - Maximum allowed bytes (default 5KB)
+ * @returns Object with validation result and details
+ */
+export function validateHTMLLength(
+  html: string,
+  maxBytes: number = 5 * 1024
+): { isValid: boolean; currentBytes: number; maxBytes: number; message?: string } {
+  const currentBytes = new Blob([html]).size;
+  const isValid = currentBytes <= maxBytes;
+  
+  return {
+    isValid,
+    currentBytes,
+    maxBytes,
+    message: isValid
+      ? undefined
+      : `Description exceeds maximum size (${formatBytes(currentBytes)} / ${formatBytes(maxBytes)})`,
+  };
+}
+
+/**
+ * Format bytes to human-readable string
+ */
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+// ============================================
+// RICH TEXT EDITOR COMPONENT
+// ============================================
 
 interface RichTextEditorProps {
   value: string;
   onChange: (html: string) => void;
   placeholder?: string;
   disabled?: boolean;
-  maxLength?: number;
+  maxLength?: number; // Character limit for text content
+  maxBytes?: number; // Byte limit for HTML (default 5KB)
   className?: string;
+  showValidation?: boolean; // Show validation warnings
 }
 
 export function RichTextEditor({
@@ -28,14 +128,20 @@ export function RichTextEditor({
   placeholder = "Enter description...",
   disabled = false,
   maxLength = 5000,
+  maxBytes = 5 * 1024, // 5KB default
   className = "",
+  showValidation = true,
 }: RichTextEditorProps) {
   const [isFocused, setIsFocused] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  // Sanitize incoming value
+  const sanitizedInitialValue = useMemo(() => sanitizeHTML(value), [value]);
 
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
-        // Disable features we don't want
+        // Disable features we don't want - prevents unsupported tags
         heading: false,
         codeBlock: false,
         code: false,
@@ -43,12 +149,13 @@ export function RichTextEditor({
         horizontalRule: false,
         dropcursor: false,
         gapcursor: false,
+        strike: false, // Disable strikethrough
       }),
       Link.configure({
         openOnClick: false,
         autolink: true,
         linkOnPaste: true,
-        validate: (href) => /^https?:\/\//.test(href), // Allow http and https links
+        validate: (href) => /^https?:\/\//.test(href), // Only allow http/https links
         HTMLAttributes: {
           class: "text-blue-600 underline hover:text-blue-800",
           rel: "noopener noreferrer",
@@ -56,16 +163,26 @@ export function RichTextEditor({
         },
       }),
     ],
-    content: value,
+    content: sanitizedInitialValue,
     editable: !disabled,
     immediatelyRender: false, // Fix SSR hydration mismatch
     onUpdate: ({ editor }) => {
-      const html = editor.getHTML();
+      const rawHTML = editor.getHTML();
+      
+      // Sanitize output before passing to parent
+      const sanitizedHTML = sanitizeHTML(rawHTML);
+      
+      // Validate byte length
+      if (showValidation) {
+        const validation = validateHTMLLength(sanitizedHTML, maxBytes);
+        setValidationError(validation.message || null);
+      }
+      
       // Don't trigger onChange if content is just empty paragraph
-      if (html === "<p></p>") {
+      if (sanitizedHTML === "<p></p>" || sanitizedHTML === "") {
         onChange("");
       } else {
-        onChange(html);
+        onChange(sanitizedHTML);
       }
     },
     onFocus: () => setIsFocused(true),
@@ -75,6 +192,25 @@ export function RichTextEditor({
         class:
           "prose prose-sm max-w-none focus:outline-none min-h-[100px] px-3 py-2",
       },
+      // Prevent paste of styled content - strip to plain text formatting
+      handlePaste: (view, event) => {
+        const html = event.clipboardData?.getData("text/html");
+        if (html) {
+          // Sanitize pasted HTML
+          const sanitized = sanitizeHTML(html);
+          // Let TipTap handle the sanitized content
+          if (sanitized !== html) {
+            event.preventDefault();
+            const { state, dispatch } = view;
+            const tr = state.tr.insertText(
+              event.clipboardData?.getData("text/plain") || ""
+            );
+            dispatch(tr);
+            return true;
+          }
+        }
+        return false;
+      },
     },
   });
 
@@ -82,14 +218,16 @@ export function RichTextEditor({
   useEffect(() => {
     if (editor) {
       const currentHTML = editor.getHTML();
-      const normalizedValue = value || "";
+      // Sanitize the incoming value
+      const sanitizedValue = sanitizeHTML(value || "");
+      const normalizedValue = sanitizedValue || "";
       const normalizedCurrent = currentHTML === "<p></p>" ? "" : currentHTML;
       
       // Update content if value changed
       if (normalizedValue !== normalizedCurrent) {
         // Use setTimeout to ensure editor is ready after SSR hydration
         setTimeout(() => {
-          editor.commands.setContent(value || "", { emitUpdate: false });
+          editor.commands.setContent(sanitizedValue || "", { emitUpdate: false });
         }, 0);
       }
     }
@@ -220,6 +358,14 @@ export function RichTextEditor({
           {placeholder}
         </div>
       )}
+
+      {/* Validation Error */}
+      {showValidation && validationError && (
+        <div className="flex items-center gap-1.5 px-3 py-2 text-xs text-amber-700 bg-amber-50 border-t border-amber-200">
+          <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+          <span>{validationError}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -259,6 +405,7 @@ function ToolbarButton({
 /**
  * Component to safely render HTML content with proper styling
  * Use this in view/preview modes
+ * ALWAYS sanitizes HTML before rendering to prevent XSS
  */
 interface HTMLContentProps {
   html: string;
@@ -270,10 +417,39 @@ export function HTMLContent({ html, className = "" }: HTMLContentProps) {
     return <p className="text-gray-500 italic">No description provided.</p>;
   }
 
+  // IMPORTANT: Always sanitize HTML before rendering
+  const sanitizedHtml = sanitizeHTML(html);
+
   return (
     <div
       className={`prose prose-sm max-w-none ${className}`}
-      dangerouslySetInnerHTML={{ __html: html }}
+      dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
     />
   );
+}
+
+/**
+ * Utility to check if a string contains potentially unsafe HTML
+ * @param html - HTML string to check
+ * @returns true if the HTML appears safe, false if it contains suspicious content
+ */
+export function isHTMLSafe(html: string): boolean {
+  if (!html) return true;
+  
+  // Check for dangerous patterns
+  const dangerousPatterns = [
+    /<script/i,
+    /<iframe/i,
+    /<object/i,
+    /<embed/i,
+    /<form/i,
+    /javascript:/i,
+    /vbscript:/i,
+    /on\w+\s*=/i, // onclick, onerror, etc.
+    /style\s*=/i,
+    /<svg/i,
+    /<math/i,
+  ];
+  
+  return !dangerousPatterns.some((pattern) => pattern.test(html));
 }
