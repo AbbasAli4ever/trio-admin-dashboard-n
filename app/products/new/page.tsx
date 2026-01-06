@@ -177,6 +177,11 @@ export default function NewProductPage() {
       setSaving(true);
 
       // Build base product data
+      // Merge collections into tags as per backend migration guide
+      const tagsArray = tags ? tags.split(",").map((t) => t.trim()).filter(Boolean) : [];
+      const collectionsArray = collections ? collections.split(",").map((c) => c.trim()).filter(Boolean) : [];
+      const mergedTags = Array.from(new Set([...tagsArray, ...collectionsArray]));
+
       const baseData = {
         sku,
         section: toApiSection(selectedSection),
@@ -187,8 +192,7 @@ export default function NewProductPage() {
         trackQuantity,
         continueSellingOutOfStock,
         status,
-        tags: tags ? tags.split(",").map((t) => t.trim()).filter(Boolean) : [],
-        collections: collections ? collections.split(",").map((c) => c.trim()).filter(Boolean) : [],
+        tags: mergedTags, // Collections are now merged into tags
       };
 
       let productData: CreateProductRequest;
@@ -985,14 +989,18 @@ export default function NewProductPage() {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Collections (comma-separated)
+                    <span className="ml-2 text-xs text-amber-600 font-normal">⚠️ Deprecated - use Tags instead</span>
                   </label>
                   <input
                     type="text"
                     value={collections}
                     onChange={(e) => setCollections(e.target.value)}
-                    placeholder="e.g., summer, sale"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    placeholder="e.g., summer, sale (will be merged into tags)"
+                    className="w-full px-3 py-2 border border-amber-200 bg-amber-50 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Note: Collections are being migrated to tags. Values entered here will be automatically merged into tags.
+                  </p>
                 </div>
               </div>
             </div>

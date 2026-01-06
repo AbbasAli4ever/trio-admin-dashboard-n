@@ -203,6 +203,11 @@ export default function ProductDetailPage() {
       setSaving(true);
 
       // Build update payload based on section
+      // Merge collections into tags as per backend migration guide
+      const tagsArray = formData.tags ? formData.tags.split(",").map((t: string) => t.trim()).filter(Boolean) : [];
+      const collectionsArray = formData.collections ? formData.collections.split(",").map((c: string) => c.trim()).filter(Boolean) : [];
+      const mergedTags = Array.from(new Set([...tagsArray, ...collectionsArray]));
+
       const updateData: any = {
         price: parseFloat(formData.price),
         compareAtPrice: formData.compareAtPrice ? parseFloat(formData.compareAtPrice) : undefined,
@@ -211,8 +216,7 @@ export default function ProductDetailPage() {
         trackQuantity: formData.trackQuantity,
         continueSellingOutOfStock: formData.continueSellingOutOfStock,
         status: formData.status,
-        tags: formData.tags ? formData.tags.split(",").map((t: string) => t.trim()).filter(Boolean) : [],
-        collections: formData.collections ? formData.collections.split(",").map((c: string) => c.trim()).filter(Boolean) : [],
+        tags: mergedTags, // Collections are now merged into tags
       };
 
       if (product.section === "CAFE") {
@@ -902,14 +906,18 @@ export default function ProductDetailPage() {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Collections (comma-separated)
+                    <span className="ml-2 text-xs text-amber-600 font-normal">⚠️ Deprecated - use Tags instead</span>
                   </label>
                   <input
                     type="text"
                     value={formData.collections || ""}
                     onChange={(e) => setFormData({ ...formData, collections: e.target.value })}
-                    placeholder="summer, sale"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    placeholder="summer, sale (will be merged into tags)"
+                    className="w-full px-3 py-2 border border-amber-200 bg-amber-50 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Note: Collections are being migrated to tags. Values entered here will be automatically merged into tags.
+                  </p>
                 </div>
               </div>
             </div>

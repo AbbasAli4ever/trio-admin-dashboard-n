@@ -54,6 +54,10 @@ export interface BaseProduct {
   availability: ProductAvailability;
   status: ProductStatus;
   tags: string[];
+  /**
+   * @deprecated Use tags field instead. Will be removed in June 2026.
+   * The backend is migrating from collections to tags for consistency.
+   */
   collections: string[];
   createdAt: string;
   updatedAt: string;
@@ -158,6 +162,9 @@ export interface ProductQueryParams {
   minStock?: number;
   maxStock?: number;
   tags?: string;
+  /**
+   * @deprecated Use tags parameter instead. Will be removed in June 2026.
+   */
   collections?: string;
   // Cafe specific
   cafeCategory?: string;
@@ -186,6 +193,10 @@ interface CreateProductBase {
   continueSellingOutOfStock?: boolean;
   status?: ProductStatus;
   tags?: string[];
+  /**
+   * @deprecated Use tags field instead. Will be removed in June 2026.
+   * Merge collections into the tags array.
+   */
   collections?: string[];
 }
 
