@@ -7,6 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, MoreHorizontal, ChevronDown, Loader2, Upload, X, Save, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MultiSelect } from "@/components/ui/multi-select";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { productsApi } from "@/lib/api/products";
 import type { Product, CafeProduct, FlowersProduct, BooksProduct } from "@/lib/types/product";
 import {
@@ -427,11 +428,11 @@ export default function ProductDetailPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
-                  <textarea
-                    rows={4}
+                  <RichTextEditor
                     value={formData.description || ""}
-                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                    onChange={(html) => setFormData({ ...formData, description: html })}
+                    placeholder="Describe this product..."
+                    disabled={!canEdit}
                   />
                 </div>
               </div>

@@ -415,9 +415,10 @@ export default function ProductsPage() {
                           )}
                           <div>
                             <div className="text-sm font-medium text-gray-900">{getProductName(product)}</div>
-                            <div className="text-xs text-gray-500 truncate max-w-xs">
-                              {getProductDescription(product)}
-                            </div>
+                            <div 
+                              className="text-xs text-gray-500 truncate max-w-xs prose prose-sm [&>*]:m-0 [&_strong]:font-semibold [&_em]:italic"
+                              dangerouslySetInnerHTML={{ __html: getProductDescription(product) || "No description" }}
+                            />
                           </div>
                         </div>
                       </td>

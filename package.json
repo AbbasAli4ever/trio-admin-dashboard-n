@@ -6,9 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint" 
+    "lint": "next lint"
   },
   "dependencies": {
+    "@tiptap/extension-link": "^3.15.0",
+    "@tiptap/pm": "^3.15.0",
+    "@tiptap/react": "^3.15.0",
+    "@tiptap/starter-kit": "^3.15.0",
     "@types/node": "^22.9.3",
     "@types/react": "^19.0.1",
     "@types/react-dom": "^19.0.2",
@@ -19,6 +23,7 @@
     "postcss": "^8.4.49",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "react-is": "^19.2.3",
     "recharts": "^3.6.0",
     "tailwind-merge": "^2.5.4",
     "tailwindcss": "^3.4.14",
