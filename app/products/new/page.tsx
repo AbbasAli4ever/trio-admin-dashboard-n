@@ -7,10 +7,22 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Upload, X, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MultiSelect } from "@/components/ui/multi-select";
 import { productsApi } from "@/lib/api/products";
 import type { CreateProductRequest } from "@/lib/types/product";
 import { toApiSection } from "@/lib/utils/product-helpers";
 import { validateProductImage } from "@/lib/utils/image-validation";
+import {
+  ARRANGEMENT_TYPES,
+  OCCASIONS,
+  FLOWER_COLORS,
+  FLOWER_TYPES,
+  FLOWER_SIZES,
+  SEASONALITY_OPTIONS,
+  DEFAULT_FLOWER_COLOR,
+  DEFAULT_FLOWER_SIZE,
+  DEFAULT_SEASONALITY,
+} from "@/lib/constants/flower-options";
 
 type ProductSection = "cafe" | "flowers" | "books";
 const MAX_IMAGE_COUNT = 10;
@@ -52,10 +64,10 @@ export default function NewProductPage() {
   const [flowersDescription, setFlowersDescription] = useState("");
   const [flowersArrangementType, setFlowersArrangementType] = useState("");
   const [flowersOccasion, setFlowersOccasion] = useState("");
-  const [flowersColors, setFlowersColors] = useState("");
-  const [flowersFlowerTypes, setFlowersFlowerTypes] = useState("");
-  const [flowersSize, setFlowersSize] = useState("");
-  const [flowersSeasonality, setFlowersSeasonality] = useState("");
+  const [flowersColors, setFlowersColors] = useState<string[]>([DEFAULT_FLOWER_COLOR]);
+  const [flowersFlowerTypes, setFlowersFlowerTypes] = useState<string[]>([]);
+  const [flowersSize, setFlowersSize] = useState(DEFAULT_FLOWER_SIZE);
+  const [flowersSeasonality, setFlowersSeasonality] = useState(DEFAULT_SEASONALITY);
   const [flowersCareInstructions, setFlowersCareInstructions] = useState("");
   const [flowersVaseIncluded, setFlowersVaseIncluded] = useState(false);
 
@@ -156,6 +168,10 @@ export default function NewProductPage() {
     } else if (selectedSection === "flowers") {
       if (!flowersName.trim()) newErrors.flowersName = "Name is required";
       if (!flowersArrangementType.trim()) newErrors.flowersArrangementType = "Arrangement type is required";
+      if (flowersColors.length === 0) newErrors.flowersColors = "At least one color is required";
+      if (flowersFlowerTypes.length === 0) newErrors.flowersFlowerTypes = "At least one flower type is required";
+      if (!flowersSize.trim()) newErrors.flowersSize = "Size is required";
+      if (!flowersSeasonality.trim()) newErrors.flowersSeasonality = "Seasonality is required";
     } else if (selectedSection === "books") {
       if (!booksTitle.trim()) newErrors.booksTitle = "Title is required";
       if (!booksAuthor.trim()) newErrors.booksAuthor = "Author is required";
@@ -224,10 +240,10 @@ export default function NewProductPage() {
             description: flowersDescription || undefined,
             arrangementType: flowersArrangementType,
             occasion: flowersOccasion || undefined,
-            colors: flowersColors ? flowersColors.split(",").map((c) => c.trim()).filter(Boolean) : [],
-            flowerTypes: flowersFlowerTypes ? flowersFlowerTypes.split(",").map((f) => f.trim()).filter(Boolean) : [],
-            size: flowersSize || undefined,
-            seasonality: flowersSeasonality || undefined,
+            colors: flowersColors,
+            flowerTypes: flowersFlowerTypes,
+            size: flowersSize,
+            seasonality: flowersSeasonality,
             careInstructions: flowersCareInstructions || undefined,
             vaseIncluded: flowersVaseIncluded,
           },
@@ -567,76 +583,120 @@ export default function NewProductPage() {
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Arrangement Type <span className="text-red-500">*</span>
                     </label>
-                    <input
-                      type="text"
+                    <select
                       value={flowersArrangementType}
                       onChange={(e) => {
                         setFlowersArrangementType(e.target.value);
                         if (errors.flowersArrangementType)
                           setErrors((prev) => ({ ...prev, flowersArrangementType: "" }));
                       }}
-                      placeholder="e.g., Bouquet, Vase, Basket"
                       className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                         errors.flowersArrangementType ? "border-red-500" : "border-gray-300"
                       }`}
-                    />
+                    >
+                      <option value="">Select arrangement type</option>
+                      {ARRANGEMENT_TYPES.map((type) => (
+                        <option key={type} value={type}>
+                          {type}
+                        </option>
+                      ))}
+                    </select>
                     {errors.flowersArrangementType && (
                       <p className="text-xs text-red-500 mt-1">{errors.flowersArrangementType}</p>
                     )}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Occasion</label>
-                    <input
-                      type="text"
+                    <select
                       value={flowersOccasion}
                       onChange={(e) => setFlowersOccasion(e.target.value)}
-                      placeholder="e.g., Birthday, Wedding, Sympathy"
                       className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
+                    >
+                      <option value="">Select occasion (optional)</option>
+                      {OCCASIONS.map((occasion) => (
+                        <option key={occasion} value={occasion}>
+                          {occasion}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                  <div>
+                  <div className="col-span-2">
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Colors (comma-separated)
+                      Colors <span className="text-red-500">*</span>
                     </label>
-                    <input
-                      type="text"
+                    <MultiSelect
+                      options={FLOWER_COLORS}
                       value={flowersColors}
-                      onChange={(e) => setFlowersColors(e.target.value)}
-                      placeholder="e.g., Red, White, Pink"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      onChange={(values) => {
+                        setFlowersColors(values);
+                        if (errors.flowersColors) setErrors((prev) => ({ ...prev, flowersColors: "" }));
+                      }}
+                      placeholder="Select colors"
+                      required
+                      error={errors.flowersColors}
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Flower Types <span className="text-red-500">*</span>
+                    </label>
+                    <MultiSelect
+                      options={FLOWER_TYPES}
+                      value={flowersFlowerTypes}
+                      onChange={(values) => {
+                        setFlowersFlowerTypes(values);
+                        if (errors.flowersFlowerTypes) setErrors((prev) => ({ ...prev, flowersFlowerTypes: "" }));
+                      }}
+                      placeholder="Select flower types"
+                      required
+                      error={errors.flowersFlowerTypes}
                     />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Flower Types (comma-separated)
+                      Size <span className="text-red-500">*</span>
                     </label>
-                    <input
-                      type="text"
-                      value={flowersFlowerTypes}
-                      onChange={(e) => setFlowersFlowerTypes(e.target.value)}
-                      placeholder="e.g., Roses, Tulips, Lilies"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Size</label>
-                    <input
-                      type="text"
+                    <select
                       value={flowersSize}
-                      onChange={(e) => setFlowersSize(e.target.value)}
-                      placeholder="e.g., Small, Medium, Large"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
+                      onChange={(e) => {
+                        setFlowersSize(e.target.value);
+                        if (errors.flowersSize) setErrors((prev) => ({ ...prev, flowersSize: "" }));
+                      }}
+                      className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        errors.flowersSize ? "border-red-500" : "border-gray-300"
+                      }`}
+                    >
+                      {FLOWER_SIZES.map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </select>
+                    {errors.flowersSize && <p className="text-xs text-red-500 mt-1">{errors.flowersSize}</p>}
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Seasonality</label>
-                    <input
-                      type="text"
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Seasonality <span className="text-red-500">*</span>
+                    </label>
+                    <select
                       value={flowersSeasonality}
-                      onChange={(e) => setFlowersSeasonality(e.target.value)}
-                      placeholder="e.g., Spring, Summer, Year-round"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
+                      onChange={(e) => {
+                        setFlowersSeasonality(e.target.value);
+                        if (errors.flowersSeasonality) setErrors((prev) => ({ ...prev, flowersSeasonality: "" }));
+                      }}
+                      className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        errors.flowersSeasonality ? "border-red-500" : "border-gray-300"
+                      }`}
+                    >
+                      {SEASONALITY_OPTIONS.map((season) => (
+                        <option key={season} value={season}>
+                          {season}
+                        </option>
+                      ))}
+                    </select>
+                    {errors.flowersSeasonality && (
+                      <p className="text-xs text-red-500 mt-1">{errors.flowersSeasonality}</p>
+                    )}
                   </div>
                   <div className="col-span-2">
                     <label className="block text-sm font-medium text-gray-700 mb-1">Care Instructions</label>

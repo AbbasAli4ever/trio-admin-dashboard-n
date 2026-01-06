@@ -11,7 +11,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
-import { StatusDropdown } from "@/components/orders/status-dropdown";
 import { ShoppingCart, Coffee, Flower2, BookOpen } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -80,21 +79,6 @@ const toLowerOrderStatus = (status: OrderStatus): string => String(status).toLow
 export function OrdersTable({ orders, loading }: OrdersTableProps) {
   const router = useRouter();
   const [localOrders, setLocalOrders] = useState(orders);
-
-  const handleStatusChange = (orderId: string, type: "payment" | "order", newStatus: string) => {
-    const statusKey = type === "payment" ? "paymentStatus" : "orderStatus";
-    setLocalOrders((prevOrders) =>
-      prevOrders.map((order) =>
-        order.id === orderId
-          ? {
-              ...order,
-              [statusKey]: newStatus.toUpperCase(),
-            } as Order
-          : order
-      )
-    );
-    console.log(`Order ${orderId} ${type} status changed to: ${newStatus}`);
-  };
 
   useEffect(() => {
     setLocalOrders(orders);
@@ -172,20 +156,36 @@ export function OrdersTable({ orders, loading }: OrdersTableProps) {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <StatusDropdown
-                      currentStatus={paymentStatus}
-                      type="payment"
-                      orderId={order.id}
-                      onStatusChange={(id, status) => handleStatusChange(id, "payment", status)}
-                    />
+                    <span
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${
+                        paymentStatus === "paid"
+                          ? "bg-green-100 text-green-800"
+                          : paymentStatus === "pending"
+                          ? "bg-yellow-100 text-yellow-800"
+                          : paymentStatus === "refunded"
+                          ? "bg-gray-100 text-gray-800"
+                          : "bg-red-100 text-red-800"
+                      }`}
+                    >
+                      {paymentStatus}
+                    </span>
                   </TableCell>
                   <TableCell>
-                    <StatusDropdown
-                      currentStatus={orderStatus}
-                      type="order"
-                      orderId={order.id}
-                      onStatusChange={(id, status) => handleStatusChange(id, "order", status)}
-                    />
+                    <span
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${
+                        orderStatus === "delivered" || orderStatus === "completed"
+                          ? "bg-green-100 text-green-800"
+                          : orderStatus === "confirmed" || orderStatus === "processing"
+                          ? "bg-blue-100 text-blue-800"
+                          : orderStatus === "shipped"
+                          ? "bg-purple-100 text-purple-800"
+                          : orderStatus === "cancelled"
+                          ? "bg-red-100 text-red-800"
+                          : "bg-yellow-100 text-yellow-800"
+                      }`}
+                    >
+                      {orderStatus}
+                    </span>
                   </TableCell>
                   <TableCell className="text-gray-600">{itemsCount}</TableCell>
                   <TableCell className="text-right font-medium text-gray-900">
