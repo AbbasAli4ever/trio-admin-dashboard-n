@@ -3,6 +3,21 @@
  * Standardized values for flower product attributes
  */
 
+/**
+ * Flower Tags (Category Items) - Fixed options for multi-select dropdown
+ * Stored in the `tags` field as string[]
+ * Note: "Shop All Flowers" is UI-only, not a tag
+ */
+export const FLOWER_CATEGORY_ITEMS = [
+  "Asian and Chinese",
+  "Funeral Flowers",
+  "Autumn Flowers",
+  "Baby Gifts",
+  "Birthday Flowers",
+  "Bouquet",
+  "Box",
+];
+
 export const ARRANGEMENT_TYPES = [
   "Bouquet",
   "Box",

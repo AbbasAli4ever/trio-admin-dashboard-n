@@ -20,10 +20,13 @@ import {
   FLOWER_TYPES,
   FLOWER_SIZES,
   SEASONALITY_OPTIONS,
+  FLOWER_CATEGORY_ITEMS,
   DEFAULT_FLOWER_COLOR,
   DEFAULT_FLOWER_SIZE,
   DEFAULT_SEASONALITY,
 } from "@/lib/constants/flower-options";
+import { CAFE_CATEGORY_ITEMS } from "@/lib/constants/cafe-options";
+import { BOOK_COLLECTIONS, BOOK_CATEGORY_ITEMS } from "@/lib/constants/book-options";
 
 type ProductSection = "cafe" | "flowers" | "books";
 const MAX_IMAGE_COUNT = 10;
@@ -44,8 +47,8 @@ export default function NewProductPage() {
   const [stockQuantity, setStockQuantity] = useState("");
   const [trackQuantity, setTrackQuantity] = useState(true);
   const [continueSellingOutOfStock, setContinueSellingOutOfStock] = useState(false);
-  const [tags, setTags] = useState("");
-  const [collections, setCollections] = useState("");
+  const [tags, setTags] = useState<string[]>([]); // Multi-select array for all sections
+  const [booksCollections, setBooksCollections] = useState<string[]>([]); // Multi-select array for books only
   const [status, setStatus] = useState<"ACTIVE" | "DRAFT">("ACTIVE");
 
   // Cafe-specific fields
@@ -194,10 +197,7 @@ export default function NewProductPage() {
       setSaving(true);
 
       // Build base product data
-      // Merge collections into tags as per backend migration guide
-      const tagsArray = tags ? tags.split(",").map((t) => t.trim()).filter(Boolean) : [];
-      const collectionsArray = collections ? collections.split(",").map((c) => c.trim()).filter(Boolean) : [];
-      const mergedTags = Array.from(new Set([...tagsArray, ...collectionsArray]));
+      // Tags are already arrays from MultiSelect components
 
       const baseData = {
         sku,
@@ -209,7 +209,7 @@ export default function NewProductPage() {
         trackQuantity,
         continueSellingOutOfStock,
         status,
-        tags: mergedTags, // Collections are now merged into tags
+        tags, // Already an array from MultiSelect
       };
 
       let productData: CreateProductRequest;
@@ -250,10 +250,14 @@ export default function NewProductPage() {
           },
         };
       } else {
-        // books
+        // books - includes both tags and collections (both already arrays from MultiSelect)
+        const mergedBooksTags = Array.from(new Set([...tags, ...booksCollections]));
+        
         productData = {
           ...baseData,
           section: "BOOKS",
+          tags: mergedBooksTags, // Books merge collections into tags
+          collections: booksCollections, // Also send collections separately for books (already array)
           booksAttributes: {
             title: booksTitle,
             description: booksDescription || undefined,
@@ -312,7 +316,7 @@ export default function NewProductPage() {
       booksTitle ||
       images.length > 0 ||
       tags ||
-      collections;
+      (selectedSection === "books" && booksCollections);
 
     if (hasData) {
       if (confirm("Are you sure you want to discard this product? All unsaved changes will be lost.")) {
@@ -1036,31 +1040,45 @@ export default function NewProductPage() {
               <h2 className="text-base font-semibold text-gray-900 mb-4">Organization</h2>
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Tags (comma-separated)</label>
-                  <input
-                    type="text"
-                    value={tags}
-                    onChange={(e) => setTags(e.target.value)}
-                    placeholder="e.g., featured, new, bestseller"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Collections (comma-separated)
-                    <span className="ml-2 text-xs text-amber-600 font-normal">⚠️ Deprecated - use Tags instead</span>
+                    Tags <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="text"
-                    value={collections}
-                    onChange={(e) => setCollections(e.target.value)}
-                    placeholder="e.g., summer, sale (will be merged into tags)"
-                    className="w-full px-3 py-2 border border-amber-200 bg-amber-50 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  <MultiSelect
+                    options={
+                      selectedSection === "cafe"
+                        ? CAFE_CATEGORY_ITEMS
+                        : selectedSection === "flowers"
+                        ? FLOWER_CATEGORY_ITEMS
+                        : BOOK_CATEGORY_ITEMS
+                    }
+                    value={tags}
+                    onChange={setTags}
+                    placeholder={
+                      selectedSection === "cafe"
+                        ? "Select cafe tags"
+                        : selectedSection === "flowers"
+                        ? "Select flower tags"
+                        : "Select book tags"
+                    }
+                    required
                   />
-                  <p className="text-xs text-gray-500 mt-1">
-                    Note: Collections are being migrated to tags. Values entered here will be automatically merged into tags.
-                  </p>
                 </div>
+                {selectedSection === "books" && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Collections
+                    </label>
+                    <MultiSelect
+                      options={BOOK_COLLECTIONS}
+                      value={booksCollections}
+                      onChange={setBooksCollections}
+                      placeholder="Select book collections"
+                    />
+                    <p className="text-xs text-gray-500 mt-1">
+                      Collections are used for grouping books. Values will be merged with tags.
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           </div>
