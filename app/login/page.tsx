@@ -80,7 +80,7 @@ export default function LoginPage() {
         playsInline
         className="absolute inset-0 w-full h-full object-cover"
       >
-        <source src="/hero-section.mp4" type="video/mp4" />
+        <source src="https://trio-video.s3.ap-east-1.amazonaws.com/hero-section.mp4" type="video/mp4" />
       </video>
 
       {/* Overlay for better readability */}
