@@ -31,6 +31,29 @@ export function getProductDescription(product: Product): string {
 }
 
 /**
+ * Strip HTML tags from a string for plain text display (e.g., in lists/previews)
+ */
+export function stripHtml(html: string): string {
+  if (!html) return "";
+  return html
+    .replace(/<[^>]*>/g, " ") // Remove HTML tags
+    .replace(/&nbsp;/g, " ")   // Replace &nbsp; with space
+    .replace(/&amp;/g, "&")    // Decode &amp;
+    .replace(/&lt;/g, "<")     // Decode &lt;
+    .replace(/&gt;/g, ">")     // Decode &gt;
+    .replace(/&quot;/g, '"')   // Decode &quot;
+    .replace(/\s+/g, " ")      // Collapse multiple spaces
+    .trim();
+}
+
+/**
+ * Get plain text description for previews (strips HTML)
+ */
+export function getProductDescriptionPlainText(product: Product): string {
+  return stripHtml(getProductDescription(product));
+}
+
+/**
  * Get the primary category/type of a product
  */
 export function getProductCategory(product: Product): string {
