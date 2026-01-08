@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, MoreHorizontal, ChevronDown, Loader2, Upload, X, Save, ExternalLink } from "lucide-react";
+import { ArrowLeft, MoreHorizontal, ChevronDown, Loader2, Upload, X, Save, ExternalLink, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
@@ -49,9 +49,13 @@ export default function ProductDetailPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  
+  // View/Edit mode state - default to View mode
+  const [isEditMode, setIsEditMode] = useState(false);
 
   // Form state
   const [formData, setFormData] = useState<any>({});
+  const [originalFormData, setOriginalFormData] = useState<any>({});
   const [newImages, setNewImages] = useState<File[]>([]);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -93,9 +97,11 @@ export default function ProductDetailPage() {
       sku: prod.sku,
     };
 
+    let formDataToSet: any = {};
+
     if (prod.section === "CAFE") {
       const cafe = (prod as CafeProduct).cafeProduct;
-      setFormData({
+      formDataToSet = {
         ...baseData,
         name: cafe.name,
         description: cafe.description || "",
@@ -107,10 +113,10 @@ export default function ProductDetailPage() {
         temperature: cafe.temperature || "",
         allergens: cafe.allergens?.join(", ") || "",
         calories: cafe.calories || "",
-      });
+      };
     } else if (prod.section === "FLOWERS") {
       const flowers = (prod as FlowersProduct).flowersProduct;
-      setFormData({
+      formDataToSet = {
         ...baseData,
         name: flowers.name,
         description: flowers.description || "",
@@ -122,10 +128,10 @@ export default function ProductDetailPage() {
         seasonality: flowers.seasonality || "",
         careInstructions: flowers.careInstructions || "",
         vaseIncluded: flowers.vaseIncluded,
-      });
+      };
     } else if (prod.section === "BOOKS") {
       const books = (prod as BooksProduct).booksProduct;
-      setFormData({
+      formDataToSet = {
         ...baseData,
         collections: prod.collections, // Keep as array for MultiSelect
         title: books.title,
@@ -142,8 +148,11 @@ export default function ProductDetailPage() {
         edition: books.edition || "",
         dimensions: books.dimensions || "",
         weight: books.weight || "",
-      });
+      };
     }
+
+    setFormData(formDataToSet);
+    setOriginalFormData(formDataToSet);
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -294,8 +303,9 @@ export default function ProductDetailPage() {
           }
         }
 
-        // Refresh product
+        // Refresh product and return to view mode
         await fetchProduct();
+        setIsEditMode(false);
         alert("Product updated successfully!");
       } else {
         throw new Error("Failed to update product");
@@ -306,6 +316,17 @@ export default function ProductDetailPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleCancel = () => {
+    // Revert form data to original values
+    setFormData({ ...originalFormData });
+    // Clear any new images
+    setNewImages([]);
+    setImagePreviews([]);
+    setImageError(null);
+    // Return to view mode
+    setIsEditMode(false);
   };
 
   const handleDelete = async () => {
@@ -400,10 +421,26 @@ export default function ProductDetailPage() {
               </Button>
             </PermissionGuard>
             <PermissionGuard permission={Permission.UPDATE_PRODUCT}>
-              <Button onClick={handleSave} disabled={saving} className="bg-blue-600 hover:bg-blue-700 text-white">
-                {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}
-                Save
-              </Button>
+              {isEditMode ? (
+                <>
+                  <Button
+                    variant="outline"
+                    className="bg-transparent border-gray-600 text-gray-300 hover:bg-[#303030]"
+                    onClick={handleCancel}
+                  >
+                    Cancel
+                  </Button>
+                  <Button onClick={handleSave} disabled={saving} className="bg-blue-600 hover:bg-blue-700 text-white">
+                    {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}
+                    Update
+                  </Button>
+                </>
+              ) : (
+                <Button onClick={() => setIsEditMode(true)} className="bg-blue-600 hover:bg-blue-700 text-white">
+                  <Pencil className="w-4 h-4 mr-2" />
+                  Edit
+                </Button>
+              )}
             </PermissionGuard>
           </div>
         </div>
@@ -431,8 +468,8 @@ export default function ProductDetailPage() {
                         [product.section === "BOOKS" ? "title" : "name"]: e.target.value,
                       })
                     }
-                    disabled={!canEdit}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    disabled={!isEditMode || !canEdit}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                   />
                 </div>
                 <div>
@@ -441,7 +478,7 @@ export default function ProductDetailPage() {
                     value={formData.description || ""}
                     onChange={(html) => setFormData({ ...formData, description: html })}
                     placeholder="Describe this product..."
-                    disabled={!canEdit}
+                    disabled={!isEditMode || !canEdit}
                   />
                 </div>
               </div>
@@ -458,7 +495,8 @@ export default function ProductDetailPage() {
                       type="text"
                       value={formData.category || ""}
                       onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                   <div>
@@ -467,7 +505,8 @@ export default function ProductDetailPage() {
                       type="text"
                       value={formData.caffeineContent || ""}
                       onChange={(e) => setFormData({ ...formData, caffeineContent: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                   <div>
@@ -476,7 +515,8 @@ export default function ProductDetailPage() {
                       type="text"
                       value={formData.origin || ""}
                       onChange={(e) => setFormData({ ...formData, origin: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                   <div>
@@ -485,7 +525,8 @@ export default function ProductDetailPage() {
                       type="text"
                       value={formData.roastLevel || ""}
                       onChange={(e) => setFormData({ ...formData, roastLevel: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                   <div>
@@ -494,7 +535,8 @@ export default function ProductDetailPage() {
                       type="text"
                       value={formData.size || ""}
                       onChange={(e) => setFormData({ ...formData, size: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                   <div>
@@ -503,7 +545,8 @@ export default function ProductDetailPage() {
                       type="text"
                       value={formData.temperature || ""}
                       onChange={(e) => setFormData({ ...formData, temperature: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                   <div className="col-span-2">
@@ -515,7 +558,8 @@ export default function ProductDetailPage() {
                       value={formData.allergens || ""}
                       onChange={(e) => setFormData({ ...formData, allergens: e.target.value })}
                       placeholder="Dairy, Nuts, Gluten"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                   <div>
@@ -524,7 +568,8 @@ export default function ProductDetailPage() {
                       type="number"
                       value={formData.calories || ""}
                       onChange={(e) => setFormData({ ...formData, calories: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                 </div>
@@ -543,8 +588,8 @@ export default function ProductDetailPage() {
                     <select
                       value={formData.arrangementType || ""}
                       onChange={(e) => setFormData({ ...formData, arrangementType: e.target.value })}
-                      disabled={!canEdit}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     >
                       <option value="">Select arrangement type</option>
                       {ARRANGEMENT_TYPES.map((type) => (
@@ -559,8 +604,8 @@ export default function ProductDetailPage() {
                     <select
                       value={formData.occasion || ""}
                       onChange={(e) => setFormData({ ...formData, occasion: e.target.value })}
-                      disabled={!canEdit}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     >
                       <option value="">Select occasion (optional)</option>
                       {OCCASIONS.map((occasion) => (
@@ -579,7 +624,7 @@ export default function ProductDetailPage() {
                       value={formData.colors || []}
                       onChange={(values) => setFormData({ ...formData, colors: values })}
                       placeholder="Select colors"
-                      disabled={!canEdit}
+                      disabled={!isEditMode || !canEdit}
                       required
                     />
                   </div>
@@ -592,7 +637,7 @@ export default function ProductDetailPage() {
                       value={formData.flowerTypes || []}
                       onChange={(values) => setFormData({ ...formData, flowerTypes: values })}
                       placeholder="Select flower types"
-                      disabled={!canEdit}
+                      disabled={!isEditMode || !canEdit}
                       required
                     />
                   </div>
@@ -603,8 +648,8 @@ export default function ProductDetailPage() {
                     <select
                       value={formData.size || ""}
                       onChange={(e) => setFormData({ ...formData, size: e.target.value })}
-                      disabled={!canEdit}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     >
                       {FLOWER_SIZES.map((size) => (
                         <option key={size} value={size}>
@@ -620,8 +665,8 @@ export default function ProductDetailPage() {
                     <select
                       value={formData.seasonality || ""}
                       onChange={(e) => setFormData({ ...formData, seasonality: e.target.value })}
-                      disabled={!canEdit}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     >
                       {SEASONALITY_OPTIONS.map((season) => (
                         <option key={season} value={season}>
@@ -636,17 +681,17 @@ export default function ProductDetailPage() {
                       rows={3}
                       value={formData.careInstructions || ""}
                       onChange={(e) => setFormData({ ...formData, careInstructions: e.target.value })}
-                      disabled={!canEdit}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none disabled:bg-gray-100 disabled:cursor-not-allowed"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none disabled:bg-gray-100"
                     />
                   </div>
                   <div>
-                    <label className="flex items-center text-sm">
+                    <label className="flex items-center text-sm cursor-pointer">
                       <input
                         type="checkbox"
                         checked={formData.vaseIncluded || false}
                         onChange={(e) => setFormData({ ...formData, vaseIncluded: e.target.checked })}
-                        disabled={!canEdit}
+                        disabled={!isEditMode || !canEdit}
                         className="mr-2"
                       />
                       Vase Included
@@ -667,7 +712,8 @@ export default function ProductDetailPage() {
                       type="text"
                       value={formData.author || ""}
                       onChange={(e) => setFormData({ ...formData, author: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                   <div>
@@ -676,7 +722,8 @@ export default function ProductDetailPage() {
                       type="text"
                       value={formData.isbn || ""}
                       onChange={(e) => setFormData({ ...formData, isbn: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                   <div>
@@ -685,7 +732,8 @@ export default function ProductDetailPage() {
                       type="text"
                       value={formData.publisher || ""}
                       onChange={(e) => setFormData({ ...formData, publisher: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                   <div>
@@ -694,7 +742,8 @@ export default function ProductDetailPage() {
                       type="text"
                       value={formData.language || ""}
                       onChange={(e) => setFormData({ ...formData, language: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                   <div>
@@ -703,7 +752,8 @@ export default function ProductDetailPage() {
                       type="number"
                       value={formData.pageCount || ""}
                       onChange={(e) => setFormData({ ...formData, pageCount: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                   <div>
@@ -712,7 +762,8 @@ export default function ProductDetailPage() {
                       type="text"
                       value={formData.format || ""}
                       onChange={(e) => setFormData({ ...formData, format: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                   <div>
@@ -721,7 +772,8 @@ export default function ProductDetailPage() {
                       type="text"
                       value={formData.condition || ""}
                       onChange={(e) => setFormData({ ...formData, condition: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                   <div>
@@ -730,7 +782,8 @@ export default function ProductDetailPage() {
                       type="text"
                       value={formData.edition || ""}
                       onChange={(e) => setFormData({ ...formData, edition: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                   <div className="col-span-2">
@@ -742,7 +795,8 @@ export default function ProductDetailPage() {
                       value={formData.genre || ""}
                       onChange={(e) => setFormData({ ...formData, genre: e.target.value })}
                       placeholder="Fiction, Mystery, Thriller"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={!isEditMode || !canEdit}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                     />
                   </div>
                 </div>
@@ -760,7 +814,8 @@ export default function ProductDetailPage() {
                     step="0.01"
                     value={formData.price || ""}
                     onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    disabled={!isEditMode || !canEdit}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                   />
                 </div>
                 <div>
@@ -770,7 +825,8 @@ export default function ProductDetailPage() {
                     step="0.01"
                     value={formData.compareAtPrice || ""}
                     onChange={(e) => setFormData({ ...formData, compareAtPrice: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    disabled={!isEditMode || !canEdit}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                   />
                 </div>
                 <div>
@@ -780,7 +836,8 @@ export default function ProductDetailPage() {
                     step="0.01"
                     value={formData.costPrice || ""}
                     onChange={(e) => setFormData({ ...formData, costPrice: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    disabled={!isEditMode || !canEdit}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                   />
                 </div>
               </div>
@@ -807,7 +864,8 @@ export default function ProductDetailPage() {
                           />
                           <button
                             onClick={() => handleDeleteImage(image.id)}
-                            className="absolute top-2 right-2 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                            disabled={!isEditMode || !canEdit}
+                            className="absolute top-2 right-2 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-0"
                           >
                             <X className="w-4 h-4" />
                           </button>
@@ -832,7 +890,8 @@ export default function ProductDetailPage() {
                         />
                         <button
                           onClick={() => removeNewImage(index)}
-                          className="absolute top-2 right-2 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                          disabled={!isEditMode || !canEdit}
+                          className="absolute top-2 right-2 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-0"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -845,7 +904,7 @@ export default function ProductDetailPage() {
                 )}
 
                 {/* Upload Area */}
-                <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-blue-500 transition-colors">
+                <div className={`border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-blue-500 transition-colors ${(!isEditMode || !canEdit) ? 'opacity-50 pointer-events-none' : ''}`}>
                   <input
                     type="file"
                     accept=".jpg,.jpeg,.png,.webp"
@@ -853,6 +912,7 @@ export default function ProductDetailPage() {
                     onChange={handleImageUpload}
                     className="hidden"
                     id="image-upload"
+                    disabled={!isEditMode || !canEdit}
                   />
                   <label htmlFor="image-upload" className="cursor-pointer">
                     <Upload className="w-12 h-12 text-gray-400 mx-auto mb-4" />
@@ -875,7 +935,8 @@ export default function ProductDetailPage() {
               <select
                 value={formData.status || "ACTIVE"}
                 onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                disabled={!isEditMode || !canEdit}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
               >
                 <option value="ACTIVE">Active</option>
                 <option value="DRAFT">Draft</option>
@@ -901,28 +962,31 @@ export default function ProductDetailPage() {
                     type="number"
                     value={formData.stockQuantity || 0}
                     onChange={(e) => setFormData({ ...formData, stockQuantity: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    disabled={!isEditMode || !canEdit}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                   />
                 </div>
                 <div>
-                  <label className="flex items-center text-sm">
+                  <label className="flex items-center text-sm cursor-pointer">
                     <input
                       type="checkbox"
                       checked={formData.trackQuantity || false}
                       onChange={(e) => setFormData({ ...formData, trackQuantity: e.target.checked })}
+                      disabled={!isEditMode || !canEdit}
                       className="mr-2"
                     />
                     Track inventory
                   </label>
                 </div>
                 <div>
-                  <label className="flex items-center text-sm">
+                  <label className="flex items-center text-sm cursor-pointer">
                     <input
                       type="checkbox"
                       checked={formData.continueSellingOutOfStock || false}
                       onChange={(e) =>
                         setFormData({ ...formData, continueSellingOutOfStock: e.target.checked })
                       }
+                      disabled={!isEditMode || !canEdit}
                       className="mr-2"
                     />
                     Continue selling when out of stock
@@ -965,7 +1029,7 @@ export default function ProductDetailPage() {
                         ? "Select flower tags"
                         : "Select book tags"
                     }
-                    disabled={!canEdit}
+                    disabled={!isEditMode || !canEdit}
                     required
                   />
                 </div>
@@ -979,7 +1043,7 @@ export default function ProductDetailPage() {
                       value={formData.collections || []}
                       onChange={(values) => setFormData({ ...formData, collections: values })}
                       placeholder="Select book collections"
-                      disabled={!canEdit}
+                      disabled={!isEditMode || !canEdit}
                     />
                     <p className="text-xs text-gray-500 mt-1">
                       Collections are used for grouping books. Values will be merged with tags.

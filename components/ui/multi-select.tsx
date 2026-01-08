@@ -58,7 +58,7 @@ export function MultiSelect({
         onClick={() => !disabled && setIsOpen(!isOpen)}
         className={`min-h-[42px] w-full px-3 py-2 border rounded-md text-sm cursor-pointer flex flex-wrap items-center gap-1 ${
           error ? "border-red-500" : "border-gray-300"
-        } ${disabled ? "bg-gray-100 cursor-not-allowed" : "bg-white hover:border-gray-400"} focus-within:ring-2 focus-within:ring-blue-500`}
+        } ${disabled ? "bg-gray-100" : "bg-white hover:border-gray-400"} focus-within:ring-2 focus-within:ring-blue-500`}
       >
         {value.length === 0 ? (
           <span className="text-gray-400">{placeholder}</span>

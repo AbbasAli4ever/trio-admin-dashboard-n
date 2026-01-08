@@ -275,7 +275,7 @@ export function RichTextEditor({
     <div
       className={`border rounded-md transition-colors ${
         isFocused ? "border-blue-500 ring-2 ring-blue-500" : "border-gray-300"
-      } ${disabled ? "bg-gray-100 cursor-not-allowed" : "bg-white"} ${className}`}
+      } ${disabled ? "bg-gray-100" : "bg-white"} ${className}`}
     >
       {/* Toolbar */}
       <div className="flex items-center gap-1 px-2 py-1.5 border-b border-gray-200 bg-gray-50 rounded-t-md">
@@ -395,7 +395,7 @@ function ToolbarButton({
         isActive
           ? "bg-blue-100 text-blue-700"
           : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
-      } ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
+      } ${disabled ? "opacity-50" : ""}`}
     >
       {children}
     </button>

@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Trash2, Save } from "lucide-react";
+import { ArrowLeft, Trash2, Save, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { ordersApi } from "@/lib/api/orders";
@@ -22,6 +22,9 @@ export default function OrderDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // View/Edit mode state - default to View mode
+  const [isEditMode, setIsEditMode] = useState(false);
 
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("PENDING");
   const [orderStatus, setOrderStatus] = useState<OrderStatus>("PENDING");
@@ -122,6 +125,8 @@ export default function OrderDetailPage() {
           tags,
         });
 
+        // Return to view mode on success
+        setIsEditMode(false);
         alert("Order updated successfully!");
       } else {
         throw new Error("Failed to update order");
@@ -132,6 +137,16 @@ export default function OrderDetailPage() {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleCancel = () => {
+    // Revert form values to original
+    setPaymentStatus(originalValues.paymentStatus);
+    setOrderStatus(originalValues.orderStatus);
+    setNotes(originalValues.notes);
+    setTags(originalValues.tags);
+    // Return to view mode
+    setIsEditMode(false);
   };
 
   const handleDelete = async () => {
@@ -201,14 +216,33 @@ export default function OrderDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button
-              onClick={handleSave}
-              disabled={isSaving}
-              className="bg-blue-600 text-white hover:bg-blue-700 border-0"
-            >
-              <Save className="w-4 h-4 mr-2" />
-              {isSaving ? "Saving..." : "Save"}
-            </Button>
+            {isEditMode ? (
+              <>
+                <Button
+                  onClick={handleCancel}
+                  variant="outline"
+                  className="bg-transparent border-gray-600 text-gray-300 hover:bg-[#303030]"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={handleSave}
+                  disabled={isSaving}
+                  className="bg-blue-600 text-white hover:bg-blue-700 border-0"
+                >
+                  <Save className="w-4 h-4 mr-2" />
+                  {isSaving ? "Updating..." : "Update"}
+                </Button>
+              </>
+            ) : (
+              <Button
+                onClick={() => setIsEditMode(true)}
+                className="bg-blue-600 text-white hover:bg-blue-700 border-0"
+              >
+                <Pencil className="w-4 h-4 mr-2" />
+                Edit
+              </Button>
+            )}
             <PermissionGuard permission={Permission.DELETE_ORDER}>
               <Button
                 onClick={handleDelete}
@@ -433,7 +467,8 @@ export default function OrderDetailPage() {
                 options={[...PAYMENT_STATUS_OPTIONS]}
                 value={paymentStatus}
                 onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
-                className="w-full"
+                disabled={!isEditMode}
+                className={`w-full ${!isEditMode ? 'bg-gray-50' : ''}`}
               />
             </div>
 
@@ -444,7 +479,8 @@ export default function OrderDetailPage() {
                 options={[...ORDER_STATUS_OPTIONS]}
                 value={orderStatus}
                 onChange={(e) => setOrderStatus(e.target.value as OrderStatus)}
-                className="w-full"
+                disabled={!isEditMode}
+                className={`w-full ${!isEditMode ? 'bg-gray-50' : ''}`}
               />
             </div>
 
@@ -454,9 +490,10 @@ export default function OrderDetailPage() {
               <textarea
                 rows={4}
                 placeholder="Add notes about this order..."
-                className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className={`w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100  ${!isEditMode ? 'bg-gray-50' : ''}`}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
+                disabled={!isEditMode}
               />
             </div>
 
@@ -466,9 +503,10 @@ export default function OrderDetailPage() {
               <input
                 type="text"
                 placeholder="Add tags (comma separated)..."
-                className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className={`w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100  ${!isEditMode ? 'bg-gray-50' : ''}`}
                 value={tags}
                 onChange={(e) => setTags(e.target.value)}
+                disabled={!isEditMode}
               />
             </div>
           </div>

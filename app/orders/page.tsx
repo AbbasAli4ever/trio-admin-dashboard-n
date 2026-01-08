@@ -282,14 +282,14 @@ export default function OrdersPage() {
           </p>
           <div className="flex items-center gap-2">
             <button
-              className="px-3 py-1 border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-3 py-1 border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50"
               disabled={!pagination.hasPrevious || isLoading}
               onClick={handlePreviousPage}
             >
               Previous
             </button>
             <button
-              className="px-3 py-1 border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-3 py-1 border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50"
               disabled={!pagination.hasNext || isLoading}
               onClick={handleNextPage}
             >

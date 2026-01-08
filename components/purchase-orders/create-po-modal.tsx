@@ -387,7 +387,7 @@ export function CreatePOModal({ isOpen, onClose, onCreate }: CreatePOModalProps)
                               disabled={items.length === 1}
                               className={`p-1 rounded transition-colors ${
                                 items.length === 1
-                                  ? "text-gray-300 cursor-not-allowed"
+                                  ? "text-gray-300"
                                   : "text-red-600 hover:bg-red-50"
                               }`}
                             >
