@@ -21,7 +21,6 @@ import {
 } from "@/lib/utils/product-helpers";
 import { PermissionGuard } from "@/components/rbac/PermissionGuard";
 import { Permission } from "@/lib/rbac/types";
-import { sanitizeHTML } from "@/components/ui/rich-text-editor";
 
 type ProductSection = "cafe" | "flowers" | "books";
 
@@ -418,9 +417,18 @@ export default function ProductsPage() {
                           <div>
                             <div className="text-sm font-medium text-gray-900">{getProductName(product)}</div>
                             <div 
-                              className="text-xs text-gray-500 truncate max-w-xs prose prose-sm [&>*]:m-0 [&_strong]:font-semibold [&_em]:italic"
-                              dangerouslySetInnerHTML={{ __html: sanitizeHTML(getProductDescription(product)) || "No description" }}
-                            />
+                              className="text-xs text-gray-500 truncate max-w-xs"
+                              title={getProductDescriptionPlainText(product)}
+                            >
+                              {(() => {
+                                const plainText = getProductDescriptionPlainText(product);
+                                if (!plainText) return "No description";
+                                // Truncate to approximately one line (100 characters)
+                                return plainText.length > 100 
+                                  ? plainText.substring(0, 100) + "..."
+                                  : plainText;
+                              })()}
+                            </div>
                           </div>
                         </div>
                       </td>
