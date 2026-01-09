@@ -56,6 +56,7 @@ export default function ProductDetailPage() {
   // Form state
   const [formData, setFormData] = useState<any>({});
   const [originalFormData, setOriginalFormData] = useState<any>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [newImages, setNewImages] = useState<File[]>([]);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -204,6 +205,57 @@ export default function ProductDetailPage() {
     setImageError(null);
   };
 
+  const validate = () => {
+    const newErrors: Record<string, string> = {};
+
+    // Base validation
+    if (!formData.price || isNaN(parseFloat(formData.price)) || parseFloat(formData.price) < 0.01) {
+      newErrors.price = "Price must be at least 0.01";
+    }
+    if (formData.compareAtPrice && (isNaN(parseFloat(formData.compareAtPrice)) || parseFloat(formData.compareAtPrice) < 0)) {
+      newErrors.compareAtPrice = "Compare at price cannot be negative";
+    }
+    if (formData.costPrice && (isNaN(parseFloat(formData.costPrice)) || parseFloat(formData.costPrice) < 0)) {
+      newErrors.costPrice = "Cost price cannot be negative";
+    }
+    if (isNaN(parseInt(formData.stockQuantity)) || parseInt(formData.stockQuantity) < 0 || !Number.isInteger(Number(formData.stockQuantity))) {
+      newErrors.stockQuantity = "Stock quantity must be a positive whole number";
+    }
+
+    // Section-specific validation
+    if (product?.section === "CAFE") {
+      if (!formData.name?.trim()) newErrors.name = "Name is required";
+      if (!formData.category?.trim()) newErrors.category = "Category is required";
+      if (formData.size && (isNaN(parseFloat(formData.size)) || parseFloat(formData.size) < 0)) {
+        newErrors.size = "Size cannot be negative";
+      }
+      if (formData.calories && (isNaN(parseInt(formData.calories)) || parseInt(formData.calories) < 0 || !Number.isInteger(Number(formData.calories)))) {
+        newErrors.calories = "Calories must be a positive whole number";
+      }
+    } else if (product?.section === "FLOWERS") {
+      if (!formData.name?.trim()) newErrors.name = "Name is required";
+      if (!formData.arrangementType?.trim()) newErrors.arrangementType = "Arrangement type is required";
+    } else if (product?.section === "BOOKS") {
+      if (!formData.title?.trim()) newErrors.title = "Title is required";
+      if (!formData.author?.trim()) newErrors.author = "Author is required";
+      if (formData.pageCount && (isNaN(parseInt(formData.pageCount)) || parseInt(formData.pageCount) < 0 || !Number.isInteger(Number(formData.pageCount)))) {
+        newErrors.pageCount = "Page count must be a positive whole number";
+      }
+      // Ensure compareAtPrice is validated for books too
+      if (formData.compareAtPrice && (isNaN(parseFloat(formData.compareAtPrice)) || parseFloat(formData.compareAtPrice) < 0)) {
+        newErrors.compareAtPrice = "Compare at price cannot be negative";
+      }
+    }
+
+    if (Object.keys(newErrors).length > 0) {
+      // Display the first error
+      const firstError = Object.values(newErrors)[0];
+      alert(firstError);
+      return false;
+    }
+    return true;
+  };
+
   const handleDeleteImage = async (imageId: string) => {
     if (!product || !confirm("Are you sure you want to delete this image?")) return;
 
@@ -220,6 +272,11 @@ export default function ProductDetailPage() {
 
   const handleSave = async () => {
     if (!product) return;
+
+    // Validate form data
+    if (!validate()) {
+      return;
+    }
 
     try {
       setSaving(true);
@@ -534,10 +591,21 @@ export default function ProductDetailPage() {
                     <input
                       type="text"
                       value={formData.size || ""}
-                      onChange={(e) => setFormData({ ...formData, size: e.target.value })}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setFormData({ ...formData, size: value });
+                        if (value && !isNaN(parseFloat(value)) && parseFloat(value) < 0) {
+                          setErrors((prev) => ({ ...prev, size: "Size cannot be negative" }));
+                        } else {
+                          setErrors((prev) => ({ ...prev, size: "" }));
+                        }
+                      }}
                       disabled={!isEditMode || !canEdit}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+                      className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 ${
+                        errors.size ? "border-red-500" : "border-gray-300"
+                      }`}
                     />
+                    {errors.size && isEditMode && <p className="text-xs text-red-500 mt-1">{errors.size}</p>}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Temperature</label>
@@ -566,11 +634,24 @@ export default function ProductDetailPage() {
                     <label className="block text-sm font-medium text-gray-700 mb-1">Calories</label>
                     <input
                       type="number"
+                      min="0"
+                      step="1"
                       value={formData.calories || ""}
-                      onChange={(e) => setFormData({ ...formData, calories: e.target.value })}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setFormData({ ...formData, calories: value });
+                        if (value && (isNaN(parseInt(value)) || parseInt(value) < 0 || !Number.isInteger(Number(value)))) {
+                          setErrors((prev) => ({ ...prev, calories: "Calories must be a positive whole number" }));
+                        } else {
+                          setErrors((prev) => ({ ...prev, calories: "" }));
+                        }
+                      }}
                       disabled={!isEditMode || !canEdit}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+                      className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 ${
+                        errors.calories ? "border-red-500" : "border-gray-300"
+                      }`}
                     />
+                    {errors.calories && isEditMode && <p className="text-xs text-red-500 mt-1">{errors.calories}</p>}
                   </div>
                 </div>
               </div>
@@ -750,11 +831,24 @@ export default function ProductDetailPage() {
                     <label className="block text-sm font-medium text-gray-700 mb-1">Page Count</label>
                     <input
                       type="number"
+                      min="0"
+                      step="1"
                       value={formData.pageCount || ""}
-                      onChange={(e) => setFormData({ ...formData, pageCount: e.target.value })}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setFormData({ ...formData, pageCount: value });
+                        if (value && (isNaN(parseInt(value)) || parseInt(value) < 0 || !Number.isInteger(Number(value)))) {
+                          setErrors((prev) => ({ ...prev, pageCount: "Page count must be a positive whole number" }));
+                        } else {
+                          setErrors((prev) => ({ ...prev, pageCount: "" }));
+                        }
+                      }}
                       disabled={!isEditMode || !canEdit}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+                      className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 ${
+                        errors.pageCount ? "border-red-500" : "border-gray-300"
+                      }`}
                     />
+                    {errors.pageCount && isEditMode && <p className="text-xs text-red-500 mt-1">{errors.pageCount}</p>}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Format</label>
@@ -811,34 +905,70 @@ export default function ProductDetailPage() {
                   <label className="block text-sm font-medium text-gray-700 mb-1">Price</label>
                   <input
                     type="number"
+                    min="0.01"
                     step="0.01"
                     value={formData.price || ""}
-                    onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setFormData({ ...formData, price: value });
+                      if (value && (isNaN(parseFloat(value)) || parseFloat(value) < 0.01)) {
+                        setErrors((prev) => ({ ...prev, price: "Price must be at least 0.01" }));
+                      } else {
+                        setErrors((prev) => ({ ...prev, price: "" }));
+                      }
+                    }}
                     disabled={!isEditMode || !canEdit}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+                    className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 ${
+                      errors.price ? "border-red-500" : "border-gray-300"
+                    }`}
                   />
+                  {errors.price && isEditMode && <p className="text-xs text-red-500 mt-1">{errors.price}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Compare at Price</label>
                   <input
                     type="number"
+                    min="0"
                     step="0.01"
                     value={formData.compareAtPrice || ""}
-                    onChange={(e) => setFormData({ ...formData, compareAtPrice: e.target.value })}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setFormData({ ...formData, compareAtPrice: value });
+                      if (value && (isNaN(parseFloat(value)) || parseFloat(value) < 0)) {
+                        setErrors((prev) => ({ ...prev, compareAtPrice: "Compare at price cannot be negative" }));
+                      } else {
+                        setErrors((prev) => ({ ...prev, compareAtPrice: "" }));
+                      }
+                    }}
                     disabled={!isEditMode || !canEdit}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+                    className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 ${
+                      errors.compareAtPrice ? "border-red-500" : "border-gray-300"
+                    }`}
                   />
+                  {errors.compareAtPrice && isEditMode && <p className="text-xs text-red-500 mt-1">{errors.compareAtPrice}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Cost Price</label>
                   <input
                     type="number"
+                    min="0"
                     step="0.01"
                     value={formData.costPrice || ""}
-                    onChange={(e) => setFormData({ ...formData, costPrice: e.target.value })}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setFormData({ ...formData, costPrice: value });
+                      if (value && (isNaN(parseFloat(value)) || parseFloat(value) < 0)) {
+                        setErrors((prev) => ({ ...prev, costPrice: "Cost price cannot be negative" }));
+                      } else {
+                        setErrors((prev) => ({ ...prev, costPrice: "" }));
+                      }
+                    }}
                     disabled={!isEditMode || !canEdit}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+                    className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 ${
+                      errors.costPrice ? "border-red-500" : "border-gray-300"
+                    }`}
                   />
+                  {errors.costPrice && isEditMode && <p className="text-xs text-red-500 mt-1">{errors.costPrice}</p>}
                 </div>
               </div>
             </div>
@@ -960,11 +1090,24 @@ export default function ProductDetailPage() {
                   <label className="block text-sm font-medium text-gray-700 mb-1">Stock Quantity</label>
                   <input
                     type="number"
+                    min="0"
+                    step="1"
                     value={formData.stockQuantity || 0}
-                    onChange={(e) => setFormData({ ...formData, stockQuantity: e.target.value })}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setFormData({ ...formData, stockQuantity: value });
+                      if (value && (isNaN(parseInt(value)) || parseInt(value) < 0 || !Number.isInteger(Number(value)))) {
+                        setErrors((prev) => ({ ...prev, stockQuantity: "Stock quantity must be a positive whole number" }));
+                      } else {
+                        setErrors((prev) => ({ ...prev, stockQuantity: "" }));
+                      }
+                    }}
                     disabled={!isEditMode || !canEdit}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+                    className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 ${
+                      errors.stockQuantity ? "border-red-500" : "border-gray-300"
+                    }`}
                   />
+                  {errors.stockQuantity && isEditMode && <p className="text-xs text-red-500 mt-1">{errors.stockQuantity}</p>}
                 </div>
                 <div>
                   <label className="flex items-center text-sm cursor-pointer">

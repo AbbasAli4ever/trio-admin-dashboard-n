@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Plus, Search, Filter, Loader2, Eye } from "lucide-react";
 import { ProductFilterModal } from "@/components/products/product-filter-modal";
@@ -57,6 +57,7 @@ interface ProductFilters {
 
 export default function ProductsPage() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const sectionParam = searchParams.get('section');
   
   // Determine initial section from URL parameter
@@ -183,8 +184,11 @@ export default function ProductsPage() {
     const section = searchParams.get('section');
     if (section === 'cafe' || section === 'flowers' || section === 'books') {
       setActiveTab(section as ProductSection);
+    } else {
+      // If no section parameter, redirect to cafe by default
+      router.push('/products?section=cafe');
     }
-  }, [searchParams]);
+  }, [searchParams, router]);
 
   const handleApplyFilters = (newFilters: ProductFilters) => {
     setFilters(newFilters);
@@ -263,6 +267,7 @@ export default function ProductsPage() {
           <div className="flex gap-8">
             <button
               onClick={() => {
+                router.push('/products?section=cafe');
                 setActiveTab("cafe");
                 setPagination((prev) => ({ ...prev, page: 1 }));
               }}
@@ -276,6 +281,7 @@ export default function ProductsPage() {
             </button>
             <button
               onClick={() => {
+                router.push('/products?section=flowers');
                 setActiveTab("flowers");
                 setPagination((prev) => ({ ...prev, page: 1 }));
               }}
@@ -289,6 +295,7 @@ export default function ProductsPage() {
             </button>
             <button
               onClick={() => {
+                router.push('/products?section=books');
                 setActiveTab("books");
                 setPagination((prev) => ({ ...prev, page: 1 }));
               }}
