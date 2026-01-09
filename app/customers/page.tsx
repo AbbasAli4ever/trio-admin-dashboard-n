@@ -6,6 +6,7 @@ import { CustomersTable } from "@/components/customers/customers-table";
 import { AddCustomerModal } from "@/components/customers/add-customer-modal";
 import { CustomerDetailModal } from "@/components/customers/customer-detail-modal";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import {
   Users,
   Search,
@@ -60,6 +61,7 @@ export default function CustomersPage() {
   const { tokens, logout } = useAuth();
   const { hasPermission } = usePermissions();
   const router = useRouter();
+  const toast = useToast();
 
   // Check if user has permission to access customers page
   const canAccessCustomers = hasPermission(Permission.VIEW_CUSTOMERS);
@@ -208,7 +210,7 @@ export default function CustomersPage() {
 
   const handleExport = () => {
     if (!customers.length) {
-      alert("No customers available to export.");
+      toast.warning("No customers available to export.");
       return;
     }
 
@@ -255,7 +257,7 @@ export default function CustomersPage() {
     document.body.removeChild(link);
     window.URL.revokeObjectURL(url);
 
-    alert(`Exported ${customers.length} customers successfully!`);
+    toast.success(`Exported ${customers.length} customers successfully!`);
   };
 
   const activeFiltersCount = useMemo(() => {

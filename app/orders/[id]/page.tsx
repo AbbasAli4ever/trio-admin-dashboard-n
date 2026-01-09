@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Trash2, Save, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import { useToast } from "@/components/ui/toast";
 import { ordersApi } from "@/lib/api/orders";
 import type { Order, PaymentStatus, OrderStatus } from "@/lib/types/order";
 import { PAYMENT_STATUS_OPTIONS, ORDER_STATUS_OPTIONS, SECTION_OPTIONS } from "@/lib/constants/order";
@@ -16,6 +17,7 @@ export default function OrderDetailPage() {
   const params = useParams();
   const router = useRouter();
   const orderId = params.id as string;
+  const toast = useToast();
 
   const [order, setOrder] = useState<Order | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -106,7 +108,7 @@ export default function OrderDetailPage() {
 
     // Check if there are any changes
     if (Object.keys(changedFields).length === 0) {
-      alert("No changes to save");
+      toast.info("No changes to save");
       return;
     }
 
@@ -127,13 +129,13 @@ export default function OrderDetailPage() {
 
         // Return to view mode on success
         setIsEditMode(false);
-        alert("Order updated successfully!");
+        toast.success("Order updated successfully!");
       } else {
         throw new Error("Failed to update order");
       }
     } catch (err) {
       console.error("Error saving order:", err);
-      alert(err instanceof Error ? err.message : "Failed to save order");
+      toast.error(err instanceof Error ? err.message : "Failed to save order");
     } finally {
       setIsSaving(false);
     }
@@ -162,11 +164,11 @@ export default function OrderDetailPage() {
       setIsDeleting(true);
       await ordersApi.deleteOrder(orderId);
 
-      alert("Order deleted successfully!");
+      toast.success("Order deleted successfully!");
       router.push("/orders");
     } catch (err) {
       console.error("Error deleting order:", err);
-      alert(err instanceof Error ? err.message : "Failed to delete order");
+      toast.error(err instanceof Error ? err.message : "Failed to delete order");
     } finally {
       setIsDeleting(false);
     }

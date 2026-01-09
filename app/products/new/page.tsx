@@ -9,6 +9,7 @@ import { ArrowLeft, Upload, X, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
+import { useToast } from "@/components/ui/toast";
 import { productsApi } from "@/lib/api/products";
 import type { CreateProductRequest } from "@/lib/types/product";
 import { toApiSection } from "@/lib/utils/product-helpers";
@@ -35,6 +36,7 @@ export default function NewProductPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const sectionParam = searchParams.get("section") as ProductSection;
+  const toast = useToast();
 
   const [selectedSection, setSelectedSection] = useState<ProductSection>(sectionParam || "cafe");
   const [saving, setSaving] = useState(false);
@@ -210,7 +212,7 @@ export default function NewProductPage() {
 
   const handleSave = async () => {
     if (!validate()) {
-      alert("Please fill in all required fields");
+      toast.error("Please fill in all required fields");
       return;
     }
 
@@ -311,18 +313,18 @@ export default function NewProductPage() {
           } catch (imgErr: any) {
             console.error("Image upload failed:", imgErr);
             const message = imgErr?.message || "Product created but some images failed to upload.";
-            alert(message);
+            toast.warning(message);
           }
         }
 
-        alert("Product created successfully!");
+        toast.success("Product created successfully!");
         router.push(`/products/${createdProduct.id}`);
       } else {
         throw new Error(response.error?.message || "Failed to create product");
       }
     } catch (err: any) {
       console.error("Error creating product:", err);
-      alert("Failed to create product: " + (err.message || "Unknown error"));
+      toast.error("Failed to create product: " + (err.message || "Unknown error"));
     } finally {
       setSaving(false);
     }

@@ -8,6 +8,7 @@ import { ArrowLeft, MoreHorizontal, ChevronDown, Loader2, Upload, X, Save, Exter
 import { Button } from "@/components/ui/button";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
+import { useToast } from "@/components/ui/toast";
 import { productsApi } from "@/lib/api/products";
 import type { Product, CafeProduct, FlowersProduct, BooksProduct } from "@/lib/types/product";
 import {
@@ -40,6 +41,7 @@ export default function ProductDetailPage() {
   const router = useRouter();
   const productId = params.id as string;
   const { hasPermission } = usePermissions();
+  const toast = useToast();
 
   // Check if user can edit products
   const canEdit = hasPermission(Permission.UPDATE_PRODUCT);
@@ -250,7 +252,7 @@ export default function ProductDetailPage() {
     if (Object.keys(newErrors).length > 0) {
       // Display the first error
       const firstError = Object.values(newErrors)[0];
-      alert(firstError);
+      toast.error(firstError);
       return false;
     }
     return true;
@@ -266,7 +268,7 @@ export default function ProductDetailPage() {
         fetchProduct();
       }
     } catch (err: any) {
-      alert("Failed to delete image: " + err.message);
+      toast.error("Failed to delete image: " + err.message);
     }
   };
 
@@ -356,20 +358,20 @@ export default function ProductDetailPage() {
             setImagePreviews([]);
           } catch (imgErr: any) {
             console.error("Failed to upload new images:", imgErr);
-            alert(imgErr?.message || "Some images failed to upload. Please try again.");
+            toast.warning(imgErr?.message || "Some images failed to upload. Please try again.");
           }
         }
 
         // Refresh product and return to view mode
         await fetchProduct();
         setIsEditMode(false);
-        alert("Product updated successfully!");
+        toast.success("Product updated successfully!");
       } else {
         throw new Error("Failed to update product");
       }
     } catch (err: any) {
       console.error("Error saving product:", err);
-      alert("Failed to save product: " + err.message);
+      toast.error("Failed to save product: " + err.message);
     } finally {
       setSaving(false);
     }
@@ -392,11 +394,11 @@ export default function ProductDetailPage() {
     try {
       const response = await productsApi.deleteProduct(product.id);
       if (response.success) {
-        alert("Product deleted successfully!");
+        toast.success("Product deleted successfully!");
         router.push("/products");
       }
     } catch (err: any) {
-      alert("Failed to delete product: " + err.message);
+      toast.error("Failed to delete product: " + err.message);
     }
   };
 
