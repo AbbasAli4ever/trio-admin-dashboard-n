@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { useToast } from "@/components/ui/toast";
 import { OrdersTable } from "@/components/orders/orders-table";
 import { ordersApi } from "@/lib/api/orders";
 import type {
@@ -31,6 +32,7 @@ type OrderFilterValue = "all" | Lowercase<OrderStatus>;
 const PAGE_SIZE = 10;
 
 export default function OrdersPage() {
+  const toast = useToast();
   const [orders, setOrders] = useState<Order[]>([]);
   const [pagination, setPagination] = useState<OrdersPagination | null>(null);
   const [page, setPage] = useState(1);
@@ -148,7 +150,7 @@ export default function OrdersPage() {
       window.URL.revokeObjectURL(url);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to export orders.";
-      alert(message);
+      toast.error(message);
     } finally {
       setIsExporting(false);
     }
@@ -282,14 +284,14 @@ export default function OrdersPage() {
           </p>
           <div className="flex items-center gap-2">
             <button
-              className="px-3 py-1 border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-3 py-1 border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50"
               disabled={!pagination.hasPrevious || isLoading}
               onClick={handlePreviousPage}
             >
               Previous
             </button>
             <button
-              className="px-3 py-1 border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-3 py-1 border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50"
               disabled={!pagination.hasNext || isLoading}
               onClick={handleNextPage}
             >

@@ -10,6 +10,7 @@ import {
   Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import {
   revenueData,
   sectionPerformance,
@@ -25,6 +26,7 @@ import { TopProductsTable } from "@/components/analytics/top-products-table";
 
 export default function AnalyticsPage() {
   const [dateRange, setDateRange] = useState("30days");
+  const toast = useToast();
 
   // Calculate key metrics
   const totalRevenue = revenueData.reduce((sum, day) => sum + day.revenue, 0);
@@ -122,7 +124,7 @@ export default function AnalyticsPage() {
     document.body.removeChild(link);
     window.URL.revokeObjectURL(url);
 
-    alert("Analytics report exported successfully!");
+    toast.success("Analytics report exported successfully!");
   };
 
   return (

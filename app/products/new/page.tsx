@@ -9,6 +9,7 @@ import { ArrowLeft, Upload, X, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
+import { useToast } from "@/components/ui/toast";
 import { productsApi } from "@/lib/api/products";
 import type { CreateProductRequest } from "@/lib/types/product";
 import { toApiSection } from "@/lib/utils/product-helpers";
@@ -35,6 +36,7 @@ export default function NewProductPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const sectionParam = searchParams.get("section") as ProductSection;
+  const toast = useToast();
 
   const [selectedSection, setSelectedSection] = useState<ProductSection>(sectionParam || "cafe");
   const [saving, setSaving] = useState(false);
@@ -161,14 +163,28 @@ export default function NewProductPage() {
     else if (isNaN(parseFloat(price)) || parseFloat(price) < 0.01) {
       newErrors.price = "Price must be at least 0.01";
     }
+    if (compareAtPrice && (isNaN(parseFloat(compareAtPrice)) || parseFloat(compareAtPrice) < 0)) {
+      newErrors.compareAtPrice = "Compare at price cannot be negative";
+    }
+    if (costPrice && (isNaN(parseFloat(costPrice)) || parseFloat(costPrice) < 0)) {
+      newErrors.costPrice = "Cost price cannot be negative";
+    }
     if (trackQuantity && !stockQuantity.trim()) {
       newErrors.stockQuantity = "Stock quantity is required when tracking inventory";
+    } else if (trackQuantity && (isNaN(parseInt(stockQuantity)) || parseInt(stockQuantity) < 0 || !Number.isInteger(Number(stockQuantity)))) {
+      newErrors.stockQuantity = "Stock quantity must be a positive whole number";
     }
 
     // Section-specific validation
     if (selectedSection === "cafe") {
       if (!cafeName.trim()) newErrors.cafeName = "Name is required";
       if (!cafeCategory.trim()) newErrors.cafeCategory = "Category is required";
+      if (cafeSize && (isNaN(parseFloat(cafeSize)) || parseFloat(cafeSize) < 0)) {
+        newErrors.cafeSize = "Size cannot be negative";
+      }
+      if (cafeCalories && (isNaN(parseInt(cafeCalories)) || parseInt(cafeCalories) < 0 || !Number.isInteger(Number(cafeCalories)))) {
+        newErrors.cafeCalories = "Calories must be a positive whole number";
+      }
     } else if (selectedSection === "flowers") {
       if (!flowersName.trim()) newErrors.flowersName = "Name is required";
       if (!flowersArrangementType.trim()) newErrors.flowersArrangementType = "Arrangement type is required";
@@ -181,6 +197,13 @@ export default function NewProductPage() {
       if (!booksAuthor.trim()) newErrors.booksAuthor = "Author is required";
       if (!booksFormat.trim()) newErrors.booksFormat = "Format is required";
       if (!booksGenre.trim()) newErrors.booksGenre = "At least one genre is required";
+      if (booksPageCount && (isNaN(parseInt(booksPageCount)) || parseInt(booksPageCount) < 0 || !Number.isInteger(Number(booksPageCount)))) {
+        newErrors.booksPageCount = "Page count must be a positive whole number";
+      }
+      // Ensure compareAtPrice is validated for books as well
+      if (compareAtPrice && (isNaN(parseFloat(compareAtPrice)) || parseFloat(compareAtPrice) < 0)) {
+        newErrors.compareAtPrice = "Compare at price cannot be negative";
+      }
     }
 
     setErrors(newErrors);
@@ -189,7 +212,7 @@ export default function NewProductPage() {
 
   const handleSave = async () => {
     if (!validate()) {
-      alert("Please fill in all required fields");
+      toast.error("Please fill in all required fields");
       return;
     }
 
@@ -290,18 +313,18 @@ export default function NewProductPage() {
           } catch (imgErr: any) {
             console.error("Image upload failed:", imgErr);
             const message = imgErr?.message || "Product created but some images failed to upload.";
-            alert(message);
+            toast.warning(message);
           }
         }
 
-        alert("Product created successfully!");
+        toast.success("Product created successfully!");
         router.push(`/products/${createdProduct.id}`);
       } else {
         throw new Error(response.error?.message || "Failed to create product");
       }
     } catch (err: any) {
       console.error("Error creating product:", err);
-      alert("Failed to create product: " + (err.message || "Unknown error"));
+      toast.error("Failed to create product: " + (err.message || "Unknown error"));
     } finally {
       setSaving(false);
     }
@@ -536,10 +559,21 @@ export default function NewProductPage() {
                     <input
                       type="text"
                       value={cafeSize}
-                      onChange={(e) => setCafeSize(e.target.value)}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setCafeSize(value);
+                        if (value && !isNaN(parseFloat(value)) && parseFloat(value) < 0) {
+                          setErrors((prev) => ({ ...prev, cafeSize: "Size cannot be negative" }));
+                        } else {
+                          setErrors((prev) => ({ ...prev, cafeSize: "" }));
+                        }
+                      }}
                       placeholder="e.g., Small, Medium, Large, 250g"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        errors.cafeSize ? "border-red-500" : "border-gray-300"
+                      }`}
                     />
+                    {errors.cafeSize && <p className="text-xs text-red-500 mt-1">{errors.cafeSize}</p>}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Temperature</label>
@@ -567,11 +601,24 @@ export default function NewProductPage() {
                     <label className="block text-sm font-medium text-gray-700 mb-1">Calories</label>
                     <input
                       type="number"
+                      min="0"
+                      step="1"
                       value={cafeCalories}
-                      onChange={(e) => setCafeCalories(e.target.value)}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setCafeCalories(value);
+                        if (value && (isNaN(parseInt(value)) || parseInt(value) < 0 || !Number.isInteger(Number(value)))) {
+                          setErrors((prev) => ({ ...prev, cafeCalories: "Calories must be a positive whole number" }));
+                        } else {
+                          setErrors((prev) => ({ ...prev, cafeCalories: "" }));
+                        }
+                      }}
                       placeholder="e.g., 120"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        errors.cafeCalories ? "border-red-500" : "border-gray-300"
+                      }`}
                     />
+                    {errors.cafeCalories && <p className="text-xs text-red-500 mt-1">{errors.cafeCalories}</p>}
                   </div>
                 </div>
               </div>
@@ -783,11 +830,24 @@ export default function NewProductPage() {
                     <label className="block text-sm font-medium text-gray-700 mb-1">Page Count</label>
                     <input
                       type="number"
+                      min="0"
+                      step="1"
                       value={booksPageCount}
-                      onChange={(e) => setBooksPageCount(e.target.value)}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setBooksPageCount(value);
+                        if (value && (isNaN(parseInt(value)) || parseInt(value) < 0 || !Number.isInteger(Number(value)))) {
+                          setErrors((prev) => ({ ...prev, booksPageCount: "Page count must be a positive whole number" }));
+                        } else {
+                          setErrors((prev) => ({ ...prev, booksPageCount: "" }));
+                        }
+                      }}
                       placeholder="e.g., 320"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        errors.booksPageCount ? "border-red-500" : "border-gray-300"
+                      }`}
                     />
+                    {errors.booksPageCount && <p className="text-xs text-red-500 mt-1">{errors.booksPageCount}</p>}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -909,11 +969,17 @@ export default function NewProductPage() {
                   </label>
                   <input
                     type="number"
+                    min="0.01"
                     step="0.01"
                     value={price}
                     onChange={(e) => {
-                      setPrice(e.target.value);
-                      if (errors.price) setErrors((prev) => ({ ...prev, price: "" }));
+                      const value = e.target.value;
+                      setPrice(value);
+                      if (value && (isNaN(parseFloat(value)) || parseFloat(value) < 0.01)) {
+                        setErrors((prev) => ({ ...prev, price: "Price must be at least 0.01" }));
+                      } else {
+                        setErrors((prev) => ({ ...prev, price: "" }));
+                      }
                     }}
                     placeholder="0.00"
                     className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
@@ -926,23 +992,47 @@ export default function NewProductPage() {
                   <label className="block text-sm font-medium text-gray-700 mb-1">Compare at price</label>
                   <input
                     type="number"
+                    min="0"
                     step="0.01"
                     value={compareAtPrice}
-                    onChange={(e) => setCompareAtPrice(e.target.value)}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setCompareAtPrice(value);
+                      if (value && (isNaN(parseFloat(value)) || parseFloat(value) < 0)) {
+                        setErrors((prev) => ({ ...prev, compareAtPrice: "Compare at price cannot be negative" }));
+                      } else {
+                        setErrors((prev) => ({ ...prev, compareAtPrice: "" }));
+                      }
+                    }}
                     placeholder="0.00"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                      errors.compareAtPrice ? "border-red-500" : "border-gray-300"
+                    }`}
                   />
+                    {errors.compareAtPrice && <p className="text-xs text-red-500 mt-1">{errors.compareAtPrice}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Cost per item</label>
                   <input
                     type="number"
+                    min="0"
                     step="0.01"
                     value={costPrice}
-                    onChange={(e) => setCostPrice(e.target.value)}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setCostPrice(value);
+                      if (value && (isNaN(parseFloat(value)) || parseFloat(value) < 0)) {
+                        setErrors((prev) => ({ ...prev, costPrice: "Cost price cannot be negative" }));
+                      } else {
+                        setErrors((prev) => ({ ...prev, costPrice: "" }));
+                      }
+                    }}
                     placeholder="0.00"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                      errors.costPrice ? "border-red-500" : "border-gray-300"
+                    }`}
                   />
+                  {errors.costPrice && <p className="text-xs text-red-500 mt-1">{errors.costPrice}</p>}
                 </div>
               </div>
             </div>
@@ -990,10 +1080,17 @@ export default function NewProductPage() {
                     </label>
                     <input
                       type="number"
+                      min="0"
+                      step="1"
                       value={stockQuantity}
                       onChange={(e) => {
-                        setStockQuantity(e.target.value);
-                        if (errors.stockQuantity) setErrors((prev) => ({ ...prev, stockQuantity: "" }));
+                        const value = e.target.value;
+                        setStockQuantity(value);
+                        if (value && (isNaN(parseInt(value)) || parseInt(value) < 0 || !Number.isInteger(Number(value)))) {
+                          setErrors((prev) => ({ ...prev, stockQuantity: "Stock quantity must be a positive whole number" }));
+                        } else {
+                          setErrors((prev) => ({ ...prev, stockQuantity: "" }));
+                        }
                       }}
                       placeholder="0"
                       className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${

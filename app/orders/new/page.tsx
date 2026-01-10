@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useToast } from "@/components/ui/toast";
 import { ArrowLeft, Plus, X, Search } from "lucide-react";
 import { PAYMENT_STATUS_OPTIONS, ORDER_STATUS_OPTIONS, SECTION_OPTIONS } from "@/lib/constants/order";
 import { ProductSearchInput, type SelectedProduct } from "@/components/orders/product-search-input";
@@ -27,6 +28,7 @@ interface OrderItem {
 
 export default function NewOrderPage() {
   const router = useRouter();
+  const toast = useToast();
 
   const [items, setItems] = useState<OrderItem[]>([{
     productId: null,
@@ -263,7 +265,7 @@ export default function NewOrderPage() {
 
   const handleSave = async () => {
     if (!validate()) {
-      alert("Please fill in all required fields");
+      toast.error("Please fill in all required fields");
       return;
     }
 
@@ -297,14 +299,14 @@ export default function NewOrderPage() {
       const response = await ordersApi.createOrder(orderData);
 
       if (response.success) {
-        alert("Order created successfully!");
+        toast.success("Order created successfully!");
         router.push("/orders");
       } else {
-        alert(response.error || "Failed to create order");
+        toast.error(response.error || "Failed to create order");
       }
     } catch (err) {
       console.error("Error creating order:", err);
-      alert(err instanceof Error ? err.message : "Failed to create order");
+      toast.error(err instanceof Error ? err.message : "Failed to create order");
     } finally {
       setIsSaving(false);
     }
