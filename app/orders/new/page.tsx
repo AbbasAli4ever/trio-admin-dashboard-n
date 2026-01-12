@@ -302,7 +302,10 @@ export default function NewOrderPage() {
         toast.success("Order created successfully!");
         router.push("/orders");
       } else {
-        toast.error(response.error || "Failed to create order");
+        const errorMessage = typeof response.error === 'string'
+          ? response.error
+          : response.error?.message || "Failed to create order";
+        toast.error(errorMessage);
       }
     } catch (err) {
       console.error("Error creating order:", err);
