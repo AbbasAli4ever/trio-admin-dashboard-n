@@ -112,6 +112,7 @@ interface CategoryDistributionPoint {
   value: number;
   color: string;
   label: string;
+  [key: string]: string | number;
 }
 
 interface SectionCardData {
@@ -489,7 +490,7 @@ export default function HomePage() {
         if (customersRes.status === "fulfilled" && customersRes.value.success) {
           const pagination = customersRes.value.data?.pagination || customersRes.value.pagination;
           if (pagination) {
-            customersTotal = pagination.total ?? pagination.totalItems ?? 0;
+            customersTotal = ('total' in pagination ? pagination.total : pagination.totalItems) ?? 0;
           } else {
             customersTotal = customersRes.value.data?.customers?.length ?? 0;
           }
