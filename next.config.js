@@ -7,6 +7,10 @@ const nextConfig = {
         protocol: "https",
         hostname: "trio-media.s3.ap-east-1.amazonaws.com",
       },
+      {
+        protocol: "https",
+        hostname: "trio-data.s3.eu-north-1.amazonaws.com",
+      },
     ],
   },
 };
